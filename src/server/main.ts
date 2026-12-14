@@ -8,6 +8,7 @@ import path from 'node:path';
 import { checkDbConnection } from './db';
 import { authRoutes } from './routes/auth';
 import { catalogRoutes } from './routes/catalog';
+import { giftRoutes } from './routes/gifts';
 import { libraryRoutes } from './routes/library';
 import { loanRoutes } from './routes/loans';
 import { scannerRoutes } from './routes/scanner';
@@ -34,6 +35,7 @@ app.route('/api/catalog', catalogRoutes);
 app.route('/api/library', libraryRoutes);
 app.route('/api/loans', loanRoutes);
 app.route('/api/scanner', scannerRoutes);
+app.route('/api/gifts', giftRoutes);
 
 app.use('/*', serveStatic({ root: './dist/client' }));
 

@@ -13,6 +13,7 @@ import { LibraryView } from './LibraryView';
 import { LoansView } from './LoansView';
 import { NakamaLogo } from './NakamaLogo';
 import { ScannerView } from './ScannerView';
+import { ShoppingView } from './ShoppingView';
 
 interface MobileShellProps {
   user: SafeUser;
@@ -26,7 +27,7 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
     { id: 'library', label: 'Biblio', icon: BookOpen },
     { id: 'scanner', label: 'Scan', icon: ScanBarcode },
     { id: 'loans', label: 'Prêts', icon: ArrowLeftRight },
-    { id: 'shopping', label: 'Cadeaux', icon: Gift, parentOnly: true },
+    { id: 'shopping', label: user.role === 'PARENT' ? 'Cadeaux' : 'Envies', icon: Gift },
     { id: 'family', label: 'Admin', icon: Shield, parentOnly: true },
   ];
 
@@ -74,14 +75,7 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
 
         {activeTab === 'loans' && <LoansView />}
 
-        {activeTab === 'shopping' && user.role === 'PARENT' && (
-          <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-            <h2 className="text-base font-semibold text-white">Cockpit Shopping & Cadeaux</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Phase 4 : tomes à acheter, wishlist secrète et mémo visuel des personnages préférés.
-            </p>
-          </section>
-        )}
+        {activeTab === 'shopping' && <ShoppingView currentUser={user} />}
 
         {activeTab === 'family' && user.role === 'PARENT' && <AdminView />}
       </main>

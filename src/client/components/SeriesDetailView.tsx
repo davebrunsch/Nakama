@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   BookMarked,
   Check,
+  Gift,
   Home,
   Minus,
   Plus,
@@ -26,6 +27,13 @@ import {
 import { ConfirmModal } from './ConfirmModal';
 import { ToastBanner, type ToastMessage } from './Toast';
 
+interface CharacterItem {
+  id: number;
+  name: string;
+  imageUrl: string | null;
+  rank: number | null;
+}
+
 interface SeriesDetailViewProps {
   childSeriesId: number;
   isParent: boolean;
@@ -37,7 +45,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
   const [volumes, setVolumes] = useState<VolumeItem[]>([]);
   const [canEdit, setCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [subTab, setSubTab] = useState<'main' | 'spinoff'>('main');
+  const [subTab, setSubTab] = useState<'main' | 'spinoff' | 'characters'>('main');
   const [gridMode, setGridMode] = useState<'toggle' | 'options'>('toggle');
 
   const [batchUpTo, setBatchUpTo] = useState('');
@@ -45,6 +53,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const [editingVolume, setEditingVolume] = useState<VolumeItem | null>(null);
+  const [secretPromptNum, setSecretPromptNum] = useState<number | null>(null);
   const [editVariant, setEditVariant] = useState<EditionVariant>('CLASSIC');
   const [editWantedCollector, setEditWantedCollector] = useState(false);
   const [editEndNum, setEditEndNum] = useState('');
@@ -55,6 +64,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
   const [spinoffNum, setSpinoffNum] = useState('0');
   const [siblings, setSiblings] = useState<ChildProfile[]>([]);
   const [friendLoanName, setFriendLoanName] = useState('');
+  const [characters, setCharacters] = useState<CharacterItem[]>([]);
 
   function showToast(text: string, type: 'success' | 'error' = 'success') {
     const id = Date.now();
@@ -66,9 +76,10 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
 
   const loadDetail = useCallback(async () => {
     try {
-      const [detailRes, childrenRes] = await Promise.all([
+      const [detailRes, childrenRes, charsRes] = await Promise.all([
         fetch(`/api/library/series/${childSeriesId}`),
         fetch('/api/library/children'),
+        fetch(`/api/gifts/series/${childSeriesId}/characters`),
       ]);
       if (detailRes.ok) {
         const data = (await detailRes.json()) as {
@@ -84,10 +95,56 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
         const cData = (await childrenRes.json()) as { children: ChildProfile[] };
         setSiblings(cData.children);
       }
+      if (charsRes.ok) {
+        const chData = (await charsRes.json()) as { characters: CharacterItem[] };
+        setCharacters(chData.characters);
+      }
     } finally {
       setLoading(false);
     }
   }, [childSeriesId]);
+
+  async function handleSecretAction(
+    volumeNumber: number,
+    action: 'BUY_SECRET' | 'GIFT_NOW' | 'CANCEL_SECRET',
+  ) {
+    const res = await fetch('/api/gifts/volumes/secret', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ childSeriesId, volumeNumber, action }),
+    });
+    if (res.ok) {
+      setEditingVolume(null);
+      setSecretPromptNum(null);
+      showToast(
+        action === 'BUY_SECRET'
+          ? `T.${volumeNumber} marqué « Acheté en secret » 🎁`
+          : action === 'GIFT_NOW'
+            ? `T.${volumeNumber} offert et ajouté à la biblio ✓`
+            : `Cadeau secret annulé`,
+      );
+      await loadDetail();
+    }
+  }
+
+  async function handleToggleFavoriteChar(char: CharacterItem) {
+    if (!canEdit) return;
+    let nextRank: number | null = null;
+    if (char.rank === null) {
+      const usedRanks = new Set(characters.map((c) => c.rank).filter((r): r is number => r !== null));
+      nextRank = [1, 2, 3].find((r) => !usedRanks.has(r)) ?? 3;
+    }
+
+    const res = await fetch(`/api/gifts/series/${childSeriesId}/characters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ characterCatalogId: char.id, rank: nextRank }),
+    });
+    if (res.ok) {
+      showToast(nextRank ? `${char.name} classé Top ${nextRank} ★` : `${char.name} retiré du Top 3`);
+      await loadDetail();
+    }
+  }
 
   async function handleLoanVolume(volumeId: number, payload: { loanedToUserId?: number; loanedToName?: string }) {
     const res = await fetch(`/api/loans/volumes/${volumeId}/loan`, {
@@ -478,26 +535,36 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
         </form>
       )}
 
-      <div className="flex gap-2 border-b border-slate-800 pb-2">
+      <div className="flex gap-2 overflow-x-auto border-b border-slate-800 pb-2">
         <button
           onClick={() => setSubTab('main')}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 cursor-pointer ${
             subTab === 'main'
               ? 'bg-indigo-600 text-white'
               : 'bg-slate-900 text-slate-400 hover:text-slate-200'
           }`}
         >
-          Tomes principaux ({series.ownedCount})
+          Tomes ({series.ownedCount})
+        </button>
+        <button
+          onClick={() => setSubTab('characters')}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 cursor-pointer ${
+            subTab === 'characters'
+              ? 'bg-indigo-600 text-white'
+              : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Top 3 Persos ({characters.filter((c) => c.rank !== null).length}/3)
         </button>
         <button
           onClick={() => setSubTab('spinoff')}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 cursor-pointer ${
             subTab === 'spinoff'
               ? 'bg-indigo-600 text-white'
               : 'bg-slate-900 text-slate-400 hover:text-slate-200'
           }`}
         >
-          Hors-séries & Spin-offs ({spinoffVolumes.length})
+          Hors-séries ({spinoffVolumes.length})
         </button>
       </div>
 
@@ -557,7 +624,8 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                 colorClass = 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200';
               }
 
-              const optionsDisabled = gridMode === 'options' && (!vol || vol.id < 0);
+              const optionsDisabled =
+                gridMode === 'options' && !isParent && (!vol || vol.id < 0);
 
               return (
                 <div key={num} className="relative">
@@ -565,15 +633,19 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                     type="button"
                     disabled={!canEdit || optionsDisabled}
                     onClick={() => {
-                      if (gridMode === 'options' && vol && vol.id > 0) {
-                        openVolumeOptions(vol);
+                      if (gridMode === 'options') {
+                        if (vol && vol.id > 0) {
+                          openVolumeOptions(vol);
+                        } else if (isParent) {
+                          setSecretPromptNum(num);
+                        }
                       } else {
                         void handleToggleVolume(num);
                       }
                     }}
                     className={`w-full min-h-11 aspect-square rounded-xl border flex flex-col items-center justify-center text-sm font-bold transition-all active:scale-95 ${colorClass} ${
                       canEdit && !optionsDisabled ? 'cursor-pointer' : 'cursor-default opacity-80'
-                    } ${gridMode === 'options' && vol && vol.id > 0 ? 'ring-1 ring-amber-400/40' : ''}`}
+                    } ${gridMode === 'options' && !optionsDisabled ? 'ring-1 ring-amber-400/40' : ''}`}
                   >
                     <span>{num}</span>
                     {isDouble && (
@@ -590,6 +662,53 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
               );
             })}
           </div>
+        </div>
+      ) : subTab === 'characters' ? (
+        <div className="space-y-3">
+          <p className="text-xs text-slate-400">
+            {canEdit
+              ? 'Touchez un personnage pour le classer dans le Top 1, 2 ou 3 (ou pour le retirer).'
+              : 'Personnages préférés pour cette série :'}
+          </p>
+          {characters.length === 0 ? (
+            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-center text-xs text-slate-400">
+              Aucun personnage disponible pour cette série.
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+              {characters.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  disabled={!canEdit}
+                  onClick={() => handleToggleFavoriteChar(ch)}
+                  className={`relative flex flex-col items-center rounded-xl border p-2 text-center transition-all ${
+                    ch.rank
+                      ? 'border-amber-500/60 bg-amber-500/15'
+                      : 'border-slate-800 bg-slate-900/70 hover:border-slate-700'
+                  } ${canEdit ? 'cursor-pointer' : 'cursor-default'}`}
+                >
+                  {ch.rank && (
+                    <span className="absolute top-1.5 right-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                      #{ch.rank}
+                    </span>
+                  )}
+                  {ch.imageUrl ? (
+                    <img
+                      src={ch.imageUrl}
+                      alt={ch.name}
+                      className="h-16 w-16 rounded-full object-cover bg-slate-800"
+                    />
+                  ) : (
+                    <div className="h-16 w-16 rounded-full bg-slate-800" />
+                  )}
+                  <span className="mt-1.5 text-[11px] font-medium text-slate-200 line-clamp-2">
+                    {ch.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -780,6 +899,43 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
               )}
             </div>
 
+            {isParent && (
+              <div className="rounded-xl border border-purple-500/30 bg-purple-500/10 p-3 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-purple-300">
+                  <Gift className="h-3.5 w-3.5" />
+                  <span>Cadeau secret (Parents uniquement)</span>
+                </div>
+                {editingVolume.secretGiftStatus === 'BOUGHT_SECRET' ? (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSecretAction(editingVolume.volumeNumber, 'GIFT_NOW')}
+                      className="flex-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Offrir maintenant !
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSecretAction(editingVolume.volumeNumber, 'CANCEL_SECRET')}
+                      className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                ) : editingVolume.status === 'MISSING' ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSecretAction(editingVolume.volumeNumber, 'BUY_SECRET')}
+                    className="w-full rounded-lg bg-purple-600 hover:bg-purple-500 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Marquer « Acheté en secret »
+                  </button>
+                ) : (
+                  <p className="text-[11px] text-slate-400">Déjà possédé dans sa bibliothèque.</p>
+                )}
+              </div>
+            )}
+
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
@@ -796,6 +952,36 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {secretPromptNum !== null && isParent && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3">
+            <h3 className="text-sm font-bold text-white">
+              Tome {secretPromptNum} (Manquant)
+            </h3>
+            <p className="text-xs text-slate-400">
+              Souhaitez-vous acheter ce tome en secret pour un futur cadeau ? Il restera invisible
+              pour l&apos;enfant jusqu&apos;à ce que vous cliquiez sur « Offrir ».
+            </p>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => handleSecretAction(secretPromptNum, 'BUY_SECRET')}
+                className="w-full rounded-xl bg-purple-600 hover:bg-purple-500 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                Marquer « Acheté en secret » 🎁
+              </button>
+              <button
+                type="button"
+                onClick={() => setSecretPromptNum(null)}
+                className="w-full rounded-xl border border-slate-700 py-2 text-xs text-slate-300 cursor-pointer"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
