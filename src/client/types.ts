@@ -28,6 +28,8 @@ export interface ChildProfile {
 export interface LibrarySeriesItem {
   id: number;
   childId: number;
+  childDisplayName?: string;
+  childAvatarColor?: string;
   seriesCatalogId: number;
   trackedEdition: TrackedEdition;
   totalVolumesEditionFr: number;

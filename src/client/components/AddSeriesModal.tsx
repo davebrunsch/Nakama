@@ -1,15 +1,23 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { BookPlus, Loader2, Search, X } from 'lucide-react';
-import { EDITION_LABELS, type AniListSearchResult, type TrackedEdition } from '../types';
+import { EDITION_LABELS, type AniListSearchResult, type ChildProfile, type TrackedEdition } from '../types';
 
 interface AddSeriesModalProps {
   childId: number;
   childName: string;
+  childrenList?: ChildProfile[];
   onClose: () => void;
   onCreated: () => void;
 }
 
-export function AddSeriesModal({ childId, childName, onClose, onCreated }: AddSeriesModalProps) {
+export function AddSeriesModal({
+  childId,
+  childName,
+  childrenList,
+  onClose,
+  onCreated,
+}: AddSeriesModalProps) {
+  const [targetChildId, setTargetChildId] = useState(childId);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<AniListSearchResult[]>([]);
@@ -66,7 +74,7 @@ export function AddSeriesModal({ childId, childName, onClose, onCreated }: AddSe
     try {
       const payload = manualMode
         ? {
-            childId,
+            childId: targetChildId,
             anilistId: null,
             titleFr: manualTitle.trim(),
             trackedEdition,
@@ -75,7 +83,7 @@ export function AddSeriesModal({ childId, childName, onClose, onCreated }: AddSe
             publisherFr: publisherFr.trim() || null,
           }
         : {
-            childId,
+            childId: targetChildId,
             anilistId: selected!.anilistId,
             titleFr: selected!.titleFr,
             titleOriginal: selected!.titleOriginal,
@@ -113,7 +121,21 @@ export function AddSeriesModal({ childId, childName, onClose, onCreated }: AddSe
         <div className="flex items-center justify-between pb-3 border-b border-slate-800">
           <div>
             <h2 className="text-base font-bold text-white">Ajouter une série</h2>
-            <p className="text-xs text-slate-400">Bibliothèque de {childName}</p>
+            {childrenList && childrenList.length > 1 ? (
+              <select
+                value={targetChildId}
+                onChange={(e) => setTargetChildId(Number(e.target.value))}
+                className="mt-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 focus:border-indigo-500 focus:outline-none"
+              >
+                {childrenList.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    Bibliothèque de {c.displayName}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="text-xs text-slate-400">Bibliothèque de {childName}</p>
+            )}
           </div>
           <button
             onClick={onClose}

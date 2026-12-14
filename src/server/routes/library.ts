@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { requireAuth, type AuthEnv } from '../auth/session';
+import { requireAuth, requireParent, type AuthEnv } from '../auth/session';
 import { getDb } from '../db';
 import {
   charactersCatalog,
@@ -129,6 +129,58 @@ libraryRoutes.get('/children', async (c) => {
       canEdit: user.role === 'PARENT' || r.id === user.id,
     })),
   });
+});
+
+libraryRoutes.get('/all', requireParent, async (c) => {
+  const db = getDb();
+  if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
+
+  const seriesRows = await db
+    .select({
+      id: childSeries.id,
+      childId: childSeries.childId,
+      childDisplayName: users.displayName,
+      childAvatarColor: users.avatarColor,
+      seriesCatalogId: childSeries.seriesCatalogId,
+      trackedEdition: childSeries.trackedEdition,
+      totalVolumesEditionFr: childSeries.totalVolumesEditionFr,
+      lastReadVolume: childSeries.lastReadVolume,
+      trackingStatus: childSeries.trackingStatus,
+      titleFr: seriesCatalog.titleFr,
+      titleOriginal: seriesCatalog.titleOriginal,
+      coverUrl: seriesCatalog.coverUrl,
+      statusFr: seriesCatalog.statusFr,
+      publisherFr: seriesCatalog.publisherFr,
+    })
+    .from(childSeries)
+    .innerJoin(seriesCatalog, eq(childSeries.seriesCatalogId, seriesCatalog.id))
+    .innerJoin(users, eq(childSeries.childId, users.id))
+    .orderBy(asc(seriesCatalog.titleFr), asc(users.displayName));
+
+  const seriesIds = seriesRows.map((s) => s.id);
+  const allVolumes =
+    seriesIds.length > 0
+      ? await db.select().from(volumes).where(inArray(volumes.childSeriesId, seriesIds))
+      : [];
+
+  const volumesBySeries = new Map<number, Array<typeof volumes.$inferSelect>>();
+  for (const v of allVolumes) {
+    const list = volumesBySeries.get(v.childSeriesId) ?? [];
+    list.push(v);
+    volumesBySeries.set(v.childSeriesId, list);
+  }
+
+  const items = seriesRows.map((s) => {
+    const sVols = volumesBySeries.get(s.id) ?? [];
+    const stats = computeCollectionStats(sVols, s.totalVolumesEditionFr);
+    return {
+      ...s,
+      ...stats,
+      spinoffCount: sVols.filter((v) => v.category !== 'MAIN' && v.status !== 'MISSING').length,
+    };
+  });
+
+  return c.json({ canEdit: true, series: items });
 });
 
 libraryRoutes.get('/:childId', async (c) => {

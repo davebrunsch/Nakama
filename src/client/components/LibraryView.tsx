@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Plus, Search } from 'lucide-react';
+import { BookOpen, Layers, Plus, Search } from 'lucide-react';
 import {
   EDITION_LABELS,
   type ChildProfile,
@@ -14,8 +14,9 @@ interface LibraryViewProps {
 }
 
 export function LibraryView({ currentUser }: LibraryViewProps) {
+  const isParent = currentUser.role === 'PARENT';
   const [children, setChildren] = useState<ChildProfile[]>([]);
-  const [selectedChildId, setSelectedChildId] = useState<number | null>(null);
+  const [selectedChildId, setSelectedChildId] = useState<number | 'ALL' | null>(null);
   const [series, setSeries] = useState<LibrarySeriesItem[]>([]);
   const [canEdit, setCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -31,19 +32,21 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
       if (!res.ok) return;
       const data = (await res.json()) as { children: ChildProfile[] };
       setChildren(data.children);
-      if (currentUser.role === 'CHILD') {
+      if (isParent) {
+        setSelectedChildId('ALL');
+      } else {
         setSelectedChildId(currentUser.id);
-      } else if (data.children[0]) {
-        setSelectedChildId(data.children[0].id);
       }
       setLoading(false);
     }
     void loadChildren();
-  }, [currentUser.id, currentUser.role]);
+  }, [currentUser.id, isParent]);
 
   const loadSeries = useCallback(async () => {
     if (!selectedChildId) return;
-    const res = await fetch(`/api/library/${selectedChildId}`);
+    const url =
+      selectedChildId === 'ALL' ? '/api/library/all' : `/api/library/${selectedChildId}`;
+    const res = await fetch(url);
     if (!res.ok) return;
     const data = (await res.json()) as { canEdit: boolean; series: LibrarySeriesItem[] };
     setCanEdit(data.canEdit);
@@ -58,7 +61,7 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
     return (
       <SeriesDetailView
         childSeriesId={openSeriesId}
-        isParent={currentUser.role === 'PARENT'}
+        isParent={isParent}
         onBack={() => {
           setOpenSeriesId(null);
           void loadSeries();
@@ -77,7 +80,7 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
         <BookOpen className="h-8 w-8 text-indigo-400 mx-auto" />
         <h2 className="text-base font-semibold text-white">Aucun compte Enfant</h2>
         <p className="text-sm text-slate-400">
-          {currentUser.role === 'PARENT'
+          {isParent
             ? 'Créez un premier compte Enfant dans l’onglet Famille pour démarrer sa bibliothèque.'
             : 'Demandez à un parent de créer les profils de la famille.'}
         </p>
@@ -85,7 +88,11 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
     );
   }
 
-  const activeChild = children.find((c) => c.id === selectedChildId) ?? children[0];
+  const activeChild =
+    selectedChildId === 'ALL'
+      ? children[0]
+      : children.find((c) => c.id === selectedChildId) ?? children[0];
+
   const filteredSeries = series.filter((s) => {
     if (filterMode === 'to_read' && s.maxOwned <= s.lastReadVolume) return false;
     if (search.trim() && !s.titleFr.toLowerCase().includes(search.trim().toLowerCase())) {
@@ -94,11 +101,27 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
     return true;
   });
 
+  const totalOwnedInView = filteredSeries.reduce((acc, s) => acc + s.ownedCount, 0);
+
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {isParent && (
+          <button
+            onClick={() => setSelectedChildId('ALL')}
+            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
+              selectedChildId === 'ALL'
+                ? 'bg-indigo-600 text-white'
+                : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>Tous</span>
+          </button>
+        )}
+
         {children.map((child) => {
-          const active = child.id === activeChild?.id;
+          const active = selectedChildId === child.id;
           return (
             <button
               key={child.id}
@@ -153,6 +176,15 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
         </button>
       </div>
 
+      {filteredSeries.length > 0 && (
+        <div className="flex items-center justify-between text-xs text-slate-400 px-1">
+          <span>
+            {filteredSeries.length} série{filteredSeries.length > 1 ? 's' : ''}
+          </span>
+          <span>{totalOwnedInView} tomes possédés</span>
+        </div>
+      )}
+
       {filteredSeries.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center">
           <p className="text-sm text-slate-400">
@@ -179,7 +211,18 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
 
               <div className="min-w-0 flex-1 flex flex-col justify-between">
                 <div>
-                  <h3 className="font-semibold text-sm text-white truncate">{item.titleFr}</h3>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-semibold text-sm text-white truncate">{item.titleFr}</h3>
+                    {selectedChildId === 'ALL' && item.childDisplayName && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-200 shrink-0">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: item.childAvatarColor ?? '#10b981' }}
+                        />
+                        {item.childDisplayName}
+                      </span>
+                    )}
+                  </div>
                   <span className="inline-block mt-1 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
                     {EDITION_LABELS[item.trackedEdition]}
                   </span>
@@ -209,6 +252,7 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
         <AddSeriesModal
           childId={activeChild.id}
           childName={activeChild.displayName}
+          childrenList={selectedChildId === 'ALL' ? children : undefined}
           onClose={() => setShowAddModal(false)}
           onCreated={() => {
             setShowAddModal(false);
