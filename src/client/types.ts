@@ -14,6 +14,7 @@ export type TrackedEdition = 'CLASSIC' | 'PERFECT' | 'DOUBLE' | 'COLOSSAL';
 export type EditionVariant = 'CLASSIC' | 'COLLECTOR' | 'PERFECT' | 'DOUBLE';
 export type VolumeCategory = 'MAIN' | 'SPINOFF' | 'GUIDEBOOK' | 'NOVEL' | 'BOXSET';
 export type VolumeStatus = 'OWNED' | 'MISSING' | 'LOANED';
+export type SeriesLocation = 'PAPA' | 'MAMAN' | 'SHARED';
 
 export interface ChildProfile {
   id: number;
@@ -35,6 +36,7 @@ export interface LibrarySeriesItem {
   totalVolumesEditionFr: number;
   lastReadVolume: number;
   trackingStatus: 'ACTIVE' | 'PAUSED' | 'COMPLETED';
+  location: SeriesLocation;
   titleFr: string;
   titleOriginal: string | null;
   synopsis?: string | null;
@@ -82,4 +84,10 @@ export const EDITION_LABELS: Record<TrackedEdition, string> = {
   PERFECT: 'Perfect / Prestige',
   DOUBLE: 'Double / Omnibus',
   COLOSSAL: 'Colossale',
+};
+
+export const LOCATION_LABELS: Record<SeriesLocation, string> = {
+  PAPA: 'Chez Papa',
+  MAMAN: 'Chez Maman',
+  SHARED: 'Partagé',
 };

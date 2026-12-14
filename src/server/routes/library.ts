@@ -28,6 +28,7 @@ const addSeriesSchema = z.object({
   trackedEdition: z.enum(['CLASSIC', 'PERFECT', 'DOUBLE', 'COLOSSAL']).default('CLASSIC'),
   totalVolumesEditionFr: z.number().int().min(0).max(500).default(0),
   ownedUpTo: z.number().int().min(0).max(500).default(0),
+  location: z.enum(['PAPA', 'MAMAN', 'SHARED']).default('PAPA'),
 });
 
 const updateSeriesSchema = z.object({
@@ -35,6 +36,7 @@ const updateSeriesSchema = z.object({
   totalVolumesEditionFr: z.number().int().min(0).max(500).optional(),
   lastReadVolume: z.number().int().min(0).max(500).optional(),
   trackingStatus: z.enum(['ACTIVE', 'PAUSED', 'COMPLETED']).optional(),
+  location: z.enum(['PAPA', 'MAMAN', 'SHARED']).optional(),
 });
 
 const batchOwnedSchema = z.object({
@@ -146,6 +148,7 @@ libraryRoutes.get('/all', requireParent, async (c) => {
       totalVolumesEditionFr: childSeries.totalVolumesEditionFr,
       lastReadVolume: childSeries.lastReadVolume,
       trackingStatus: childSeries.trackingStatus,
+      location: childSeries.location,
       titleFr: seriesCatalog.titleFr,
       titleOriginal: seriesCatalog.titleOriginal,
       coverUrl: seriesCatalog.coverUrl,
@@ -204,6 +207,7 @@ libraryRoutes.get('/:childId', async (c) => {
       totalVolumesEditionFr: childSeries.totalVolumesEditionFr,
       lastReadVolume: childSeries.lastReadVolume,
       trackingStatus: childSeries.trackingStatus,
+      location: childSeries.location,
       titleFr: seriesCatalog.titleFr,
       titleOriginal: seriesCatalog.titleOriginal,
       coverUrl: seriesCatalog.coverUrl,
@@ -330,6 +334,7 @@ libraryRoutes.post('/series', async (c) => {
     totalVolumesEditionFr: data.totalVolumesEditionFr,
     lastReadVolume: 0,
     trackingStatus: 'ACTIVE',
+    location: data.location,
   });
 
   const childSeriesId = csResult.insertId;
@@ -373,6 +378,7 @@ libraryRoutes.get('/series/:childSeriesId', async (c) => {
       totalVolumesEditionFr: childSeries.totalVolumesEditionFr,
       lastReadVolume: childSeries.lastReadVolume,
       trackingStatus: childSeries.trackingStatus,
+      location: childSeries.location,
       titleFr: seriesCatalog.titleFr,
       titleOriginal: seriesCatalog.titleOriginal,
       synopsis: seriesCatalog.synopsis,

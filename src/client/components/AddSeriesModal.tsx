@@ -1,6 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { BookPlus, Loader2, Search, X } from 'lucide-react';
-import { EDITION_LABELS, type AniListSearchResult, type ChildProfile, type TrackedEdition } from '../types';
+import {
+  EDITION_LABELS,
+  LOCATION_LABELS,
+  type AniListSearchResult,
+  type ChildProfile,
+  type SeriesLocation,
+  type TrackedEdition,
+} from '../types';
 
 interface AddSeriesModalProps {
   childId: number;
@@ -26,6 +33,7 @@ export function AddSeriesModal({
 
   const [manualTitle, setManualTitle] = useState('');
   const [trackedEdition, setTrackedEdition] = useState<TrackedEdition>('CLASSIC');
+  const [location, setLocation] = useState<SeriesLocation>('PAPA');
   const [totalVolumesEditionFr, setTotalVolumesEditionFr] = useState('0');
   const [ownedUpTo, setOwnedUpTo] = useState('0');
   const [publisherFr, setPublisherFr] = useState('');
@@ -79,6 +87,7 @@ export function AddSeriesModal({
             anilistId: null,
             titleFr: manualTitle.trim(),
             trackedEdition,
+            location,
             totalVolumesEditionFr: Number(totalVolumesEditionFr) || 0,
             ownedUpTo: Number(ownedUpTo) || 0,
             publisherFr: publisherFr.trim() || null,
@@ -92,6 +101,7 @@ export function AddSeriesModal({
             coverUrl: selected!.coverUrl,
             statusFr: selected!.statusFr,
             trackedEdition,
+            location,
             totalVolumesEditionFr: Number(totalVolumesEditionFr) || 0,
             ownedUpTo: Number(ownedUpTo) || 0,
             publisherFr: publisherFr.trim() || null,
@@ -321,6 +331,28 @@ export function AddSeriesModal({
                   onChange={(e) => setOwnedUpTo(e.target.value)}
                   className="w-full rounded-xl border border-emerald-500/40 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-400 focus:outline-none"
                 />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                Maison où se trouve la série
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {(['PAPA', 'MAMAN', 'SHARED'] as const).map((loc) => (
+                  <button
+                    key={loc}
+                    type="button"
+                    onClick={() => setLocation(loc)}
+                    className={`rounded-xl border py-2 text-xs font-semibold cursor-pointer transition-colors ${
+                      location === loc
+                        ? 'border-indigo-500 bg-indigo-500/20 text-indigo-200'
+                        : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {LOCATION_LABELS[loc]}
+                  </button>
+                ))}
               </div>
             </div>
 

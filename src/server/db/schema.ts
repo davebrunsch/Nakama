@@ -57,6 +57,7 @@ export const childSeries = mysqlTable('child_series', {
   trackingStatus: mysqlEnum('tracking_status', ['ACTIVE', 'PAUSED', 'COMPLETED'])
     .notNull()
     .default('ACTIVE'),
+  location: mysqlEnum('location', ['PAPA', 'MAMAN', 'SHARED']).notNull().default('PAPA'),
 });
 
 export const volumes = mysqlTable('volumes', {

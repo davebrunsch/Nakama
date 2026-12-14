@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Layers, LayoutGrid, List, Plus, Search, Sparkles } from 'lucide-react';
+import { BookOpen, Home, Layers, LayoutGrid, List, Plus, Search, Sparkles } from 'lucide-react';
 import {
   EDITION_LABELS,
+  LOCATION_LABELS,
   type ChildProfile,
   type LibrarySeriesItem,
   type SafeUser,
+  type SeriesLocation,
 } from '../types';
 import { AddSeriesModal } from './AddSeriesModal';
 import { SeriesDetailView } from './SeriesDetailView';
@@ -23,6 +25,7 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
   const [loading, setLoading] = useState(true);
 
   const [filterMode, setFilterMode] = useState<'all' | 'to_read' | 'incomplete'>('all');
+  const [locationFilter, setLocationFilter] = useState<'ALL' | SeriesLocation>('ALL');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -112,6 +115,9 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
   const filteredSeries = series.filter((s) => {
     if (filterMode === 'to_read' && s.maxOwned <= s.lastReadVolume) return false;
     if (filterMode === 'incomplete' && !s.nextToBuy) return false;
+    if (locationFilter !== 'ALL' && s.location !== locationFilter && s.location !== 'SHARED') {
+      return false;
+    }
     if (search.trim() && !s.titleFr.toLowerCase().includes(search.trim().toLowerCase())) {
       return false;
     }
@@ -203,7 +209,7 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
         </button>
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => setFilterMode('all')}
@@ -239,9 +245,22 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
           )}
         </div>
 
-        <span className="text-[11px] text-slate-400">
-          {filteredSeries.length} série{filteredSeries.length > 1 ? 's' : ''} • {totalOwnedInView} t.
-        </span>
+        <div className="flex items-center gap-1">
+          {(['ALL', 'PAPA', 'MAMAN'] as const).map((loc) => (
+            <button
+              key={loc}
+              onClick={() => setLocationFilter(loc)}
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                locationFilter === loc
+                  ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {loc !== 'ALL' && <Home className="h-3 w-3" />}
+              <span>{loc === 'ALL' ? '2 maisons' : LOCATION_LABELS[loc]}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {filteredSeries.length === 0 ? (
@@ -337,9 +356,15 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
                         </span>
                       )}
                     </div>
-                    <span className="inline-block mt-1 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
-                      {EDITION_LABELS[item.trackedEdition]}
-                    </span>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                        {EDITION_LABELS[item.trackedEdition]}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">
+                        <Home className="h-2.5 w-2.5" />
+                        {LOCATION_LABELS[item.location]}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="space-y-1.5">

@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   BookMarked,
   Check,
+  Home,
   Minus,
   Plus,
   ShoppingBag,
@@ -14,9 +15,11 @@ import {
 } from 'lucide-react';
 import {
   EDITION_LABELS,
+  LOCATION_LABELS,
   type ChildProfile,
   type EditionVariant,
   type LibrarySeriesItem,
+  type SeriesLocation,
   type VolumeCategory,
   type VolumeItem,
 } from '../types';
@@ -209,6 +212,19 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
     await loadDetail();
   }
 
+  async function handleUpdateLocation(nextLoc: SeriesLocation) {
+    if (!canEdit || !series) return;
+    setSeries({ ...series, location: nextLoc });
+    const res = await fetch(`/api/library/series/${childSeriesId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ location: nextLoc }),
+    });
+    if (res.ok) {
+      showToast(`Maison : ${LOCATION_LABELS[nextLoc]}`);
+    }
+  }
+
   async function confirmDeleteSeries() {
     setShowDeleteConfirm(false);
     const res = await fetch(`/api/library/series/${childSeriesId}`, { method: 'DELETE' });
@@ -354,6 +370,30 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
               </button>
             )}
           </div>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5">
+        <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
+          <Home className="h-4 w-4 text-sky-400" />
+          <span>Maison</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {(['PAPA', 'MAMAN', 'SHARED'] as const).map((loc) => (
+            <button
+              key={loc}
+              type="button"
+              disabled={!canEdit}
+              onClick={() => handleUpdateLocation(loc)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                series.location === loc
+                  ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                  : 'bg-slate-950 text-slate-400 border border-slate-800 hover:text-slate-200'
+              } ${canEdit ? 'cursor-pointer' : 'cursor-default'}`}
+            >
+              {LOCATION_LABELS[loc]}
+            </button>
+          ))}
         </div>
       </div>
 
