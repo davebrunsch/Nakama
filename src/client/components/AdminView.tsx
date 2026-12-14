@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { BarChart3, Download, LogOut, Pencil, Plus, Shield, Trash2, X } from 'lucide-react';
 import type { SafeUser, UserRole } from '../types';
+import { ModalShell } from './ModalShell';
 
 interface FamilyStats {
   totalSeries: number;
@@ -23,13 +24,13 @@ interface FamilyStats {
 }
 
 const AVATAR_COLORS = [
-  '#6366f1', // Indigo
-  '#10b981', // Emerald
-  '#f59e0b', // Amber
-  '#ec4899', // Pink
-  '#06b6d4', // Cyan
-  '#8b5cf6', // Violet
-  '#ef4444', // Red
+  { hex: '#6366f1', label: 'Indigo' },
+  { hex: '#10b981', label: 'Émeraude' },
+  { hex: '#f59e0b', label: 'Ambre' },
+  { hex: '#ec4899', label: 'Rose' },
+  { hex: '#06b6d4', label: 'Cyan' },
+  { hex: '#8b5cf6', label: 'Violet' },
+  { hex: '#ef4444', label: 'Rouge' },
 ];
 
 export function AdminView() {
@@ -287,7 +288,7 @@ export function AdminView() {
                   type="button"
                   onClick={() => openEditModal(member)}
                   title="Modifier"
-                  className="flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
+                  className="flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
                 >
                   <Pencil className="h-3 w-3" />
                   <span className="hidden sm:inline">Modifier</span>
@@ -355,6 +356,7 @@ export function AdminView() {
           <select
             value={newRole}
             onChange={(e) => setNewRole(e.target.value as UserRole)}
+            aria-label="Rôle du membre"
             className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
           >
             <option value="CHILD">Enfant</option>
@@ -362,17 +364,19 @@ export function AdminView() {
           </select>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
           <span className="text-xs text-slate-400">Couleur :</span>
           {AVATAR_COLORS.map((color) => (
             <button
-              key={color}
+              key={color.hex}
               type="button"
-              onClick={() => setNewColor(color)}
-              className={`h-5 w-5 rounded-full cursor-pointer transition-transform ${
-                newColor === color ? 'ring-2 ring-white scale-110' : 'opacity-70 hover:opacity-100'
+              aria-label={`Couleur ${color.label}`}
+              aria-pressed={newColor === color.hex}
+              onClick={() => setNewColor(color.hex)}
+              className={`h-7 w-7 rounded-full cursor-pointer transition-transform ${
+                newColor === color.hex ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900 scale-105' : 'opacity-75 hover:opacity-100'
               }`}
-              style={{ backgroundColor: color }}
+              style={{ backgroundColor: color.hex }}
             />
           ))}
         </div>
@@ -385,18 +389,19 @@ export function AdminView() {
 
         <button
           type="submit"
-          className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 py-2 text-sm font-semibold text-white cursor-pointer"
+          className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer"
         >
           Créer le compte
         </button>
       </form>
 
       {editingUser && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
-          <form
-            onSubmit={handleSaveEdit}
-            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3.5"
-          >
+        <ModalShell
+          onClose={() => setEditingUser(null)}
+          ariaLabel={`Modifier ${editingUser.displayName}`}
+          maxWidthClass="max-w-md"
+        >
+          <form onSubmit={handleSaveEdit} className="space-y-3.5">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <h3 className="text-sm font-bold text-white">
                 Modifier {editingUser.displayName}
@@ -404,7 +409,8 @@ export function AdminView() {
               <button
                 type="button"
                 onClick={() => setEditingUser(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+                aria-label="Fermer"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -458,17 +464,19 @@ export function AdminView() {
               </select>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
               <span className="text-xs text-slate-400">Couleur :</span>
               {AVATAR_COLORS.map((color) => (
                 <button
-                  key={color}
+                  key={color.hex}
                   type="button"
-                  onClick={() => setEditColor(color)}
-                  className={`h-5 w-5 rounded-full cursor-pointer transition-transform ${
-                    editColor === color ? 'ring-2 ring-white scale-110' : 'opacity-70 hover:opacity-100'
+                  aria-label={`Couleur ${color.label}`}
+                  aria-pressed={editColor === color.hex}
+                  onClick={() => setEditColor(color.hex)}
+                  className={`h-7 w-7 rounded-full cursor-pointer transition-transform ${
+                    editColor === color.hex ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900 scale-105' : 'opacity-75 hover:opacity-100'
                   }`}
-                  style={{ backgroundColor: color }}
+                  style={{ backgroundColor: color.hex }}
                 />
               ))}
             </div>
@@ -483,21 +491,22 @@ export function AdminView() {
               <button
                 type="button"
                 onClick={() => setEditingUser(null)}
-                className="flex-1 rounded-xl border border-slate-700 py-2 text-xs font-medium text-slate-300 cursor-pointer"
+                className="flex-1 rounded-xl border border-slate-700 py-2.5 text-xs font-medium text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={savingEdit}
-                className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer"
               >
                 {savingEdit ? 'Enregistrement...' : 'Enregistrer'}
               </button>
             </div>
           </form>
-        </div>
+        </ModalShell>
       )}
     </section>
   );
 }
+

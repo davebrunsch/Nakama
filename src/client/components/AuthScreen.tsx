@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Lock, ShieldCheck, User as UserIcon } from 'lucide-react';
+import { Eye, EyeOff, Lock, ShieldCheck, User as UserIcon } from 'lucide-react';
 import type { SafeUser } from '../types';
 import { NakamaLogo } from './NakamaLogo';
 
@@ -14,6 +14,7 @@ export function AuthScreen({ dbConfigured, needsSetup, reason, onAuthenticated }
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -52,9 +53,9 @@ export function AuthScreen({ dbConfigured, needsSetup, reason, onAuthenticated }
     <main className="relative min-h-screen flex items-center justify-center p-4 bg-slate-950 overflow-hidden">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 h-80 w-80 rounded-full bg-indigo-500/15 blur-3xl"
+        className="pointer-events-none absolute -top-36 left-1/2 -translate-x-1/2 h-80 w-96 rounded-full bg-sky-500/10 blur-3xl"
       />
-      <div className="relative w-full max-w-md rounded-2xl border border-slate-800/90 bg-slate-900/90 p-6 shadow-2xl backdrop-blur">
+      <div className="relative w-full max-w-md rounded-2xl border border-slate-800/90 bg-slate-900/90 p-6 shadow-2xl shadow-black/50 backdrop-blur">
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-950 border border-slate-800 shadow-inner">
             <NakamaLogo className="h-9 w-9" />
@@ -97,57 +98,83 @@ export function AuthScreen({ dbConfigured, needsSetup, reason, onAuthenticated }
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1.5">
+              <label
+                htmlFor="auth-username"
+                className="block text-xs font-medium text-slate-400 mb-1.5"
+              >
                 Identifiant
               </label>
               <div className="relative">
-                <UserIcon className="h-4 w-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <UserIcon className="h-4 w-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="auth-username"
                   type="text"
                   required
                   autoComplete="username"
+                  autoCapitalize="none"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="ex: papa"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3 py-2.5 text-sm text-white placeholder-slate-500 transition-colors focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
                 />
               </div>
             </div>
 
             {needsSetup && (
               <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                <label
+                  htmlFor="auth-displayname"
+                  className="block text-xs font-medium text-slate-400 mb-1.5"
+                >
                   Prénom affiché
                 </label>
                 <input
+                  id="auth-displayname"
                   type="text"
                   required
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="ex: Papa"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder-slate-500 transition-colors focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1.5">
+              <label
+                htmlFor="auth-password"
+                className="block text-xs font-medium text-slate-400 mb-1.5"
+              >
                 Mot de passe {needsSetup && '(8 caractères minimum)'}
               </label>
-              <input
-                type="password"
-                required
-                minLength={needsSetup ? 8 : 4}
-                autoComplete={needsSetup ? 'new-password' : 'current-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-              />
+              <div className="relative">
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={needsSetup ? 8 : 4}
+                  autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 pl-3 pr-10 py-2.5 text-sm text-white placeholder-slate-500 transition-colors focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-slate-200 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
 
             {error && (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"
+              >
                 {error}
               </div>
             )}
@@ -155,7 +182,7 @@ export function AuthScreen({ dbConfigured, needsSetup, reason, onAuthenticated }
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer"
+              className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/40 transition-all active:scale-[0.99] cursor-pointer"
             >
               {loading
                 ? 'Chargement...'
@@ -169,3 +196,4 @@ export function AuthScreen({ dbConfigured, needsSetup, reason, onAuthenticated }
     </main>
   );
 }
+

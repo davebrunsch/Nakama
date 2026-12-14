@@ -22,6 +22,8 @@ import {
   type SeriesLocation,
   type TrackedEdition,
 } from '../types';
+import { CoverImage } from './CoverImage';
+import { ModalShell } from './ModalShell';
 import { ShareModal } from './ShareModal';
 import { ToastBanner, type ToastMessage } from './Toast';
 
@@ -263,7 +265,30 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
   }
 
   if (loading) {
-    return <div className="py-12 text-center text-sm text-slate-400">Chargement...</div>;
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="flex gap-2">
+          <div className="h-8 w-16 rounded-full bg-slate-800/80" />
+          <div className="h-8 w-24 rounded-full bg-slate-800/80" />
+          <div className="h-8 w-24 rounded-full bg-slate-800/80" />
+        </div>
+        <div className="h-10 w-full rounded-xl bg-slate-900 border border-slate-800" />
+        <div className="space-y-2.5">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div
+              key={i}
+              className="flex items-center gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3"
+            >
+              <div className="h-16 w-12 rounded-lg bg-slate-800 shrink-0" />
+              <div className="flex-1 space-y-2">
+                <div className="h-4 w-2/3 rounded bg-slate-800" />
+                <div className="h-3 w-1/3 rounded bg-slate-800/70" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
   }
 
   // Child view: simple & safe "Mes Envies"
@@ -276,11 +301,12 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
             <h2 className="text-base font-semibold text-white">Mes Envies (Figurines & Goodies)</h2>
           </div>
           <button
+            type="button"
             onClick={() => {
               setWishSecret(false);
               setShowAddWish(true);
             }}
-            className="flex items-center gap-1 rounded-full bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+            className="flex items-center gap-1 rounded-full bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Ajouter</span>
@@ -307,8 +333,10 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
                   {w.childNotes && <p className="mt-0.5 text-xs text-slate-400">{w.childNotes}</p>}
                 </div>
                 <button
+                  type="button"
                   onClick={() => handleDeleteWish(w.id)}
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
+                  aria-label={`Supprimer ${w.title}`}
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400 transition-colors cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -318,40 +346,47 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
         )}
 
         {showAddWish && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-4">
-            <form
-              onSubmit={handleCreateWish}
-              className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3"
-            >
+          <ModalShell
+            onClose={() => setShowAddWish(false)}
+            ariaLabel="Nouvelle envie"
+            maxWidthClass="max-w-md"
+          >
+            <form onSubmit={handleCreateWish} className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-white">Nouvelle envie</h3>
-                <button type="button" onClick={() => setShowAddWish(false)} className="text-slate-400">
+                <button
+                  type="button"
+                  onClick={() => setShowAddWish(false)}
+                  aria-label="Fermer"
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
+                >
                   <X className="h-4 w-4" />
                 </button>
               </div>
               <input
                 type="text"
                 required
+                autoFocus
                 value={wishTitle}
                 onChange={(e) => setWishTitle(e.target.value)}
                 placeholder="Ex: Figurine Luffy Gear 5"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
               />
               <input
                 type="text"
                 value={wishNotes}
                 onChange={(e) => setWishNotes(e.target.value)}
                 placeholder="Précision (taille, modèle...)"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
               />
               <button
                 type="submit"
-                className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer"
               >
                 Ajouter à ma liste
               </button>
             </form>
-          </div>
+          </ModalShell>
         )}
 
         <ToastBanner toast={toast} />
@@ -385,13 +420,15 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
 
   return (
     <section className="space-y-4 pb-8">
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
         <button
+          type="button"
           onClick={() => setSelectedChildId('ALL')}
-          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold shrink-0 cursor-pointer ${
+          aria-pressed={selectedChildId === 'ALL'}
+          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
             selectedChildId === 'ALL'
               ? 'bg-indigo-600 text-white'
-              : 'border border-slate-800 bg-slate-900 text-slate-300'
+              : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
           }`}
         >
           Tous
@@ -399,11 +436,13 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
         {children.map((c) => (
           <button
             key={c.id}
+            type="button"
             onClick={() => setSelectedChildId(c.id)}
-            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold shrink-0 cursor-pointer ${
+            aria-pressed={selectedChildId === c.id}
+            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
               selectedChildId === c.id
                 ? 'bg-indigo-600 text-white'
-                : 'border border-slate-800 bg-slate-900 text-slate-300'
+                : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
             }`}
           >
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.avatarColor }} />
@@ -412,8 +451,9 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
         ))}
 
         <button
+          type="button"
           onClick={() => setShowShareModal(true)}
-          className="ml-auto flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 shrink-0 hover:bg-emerald-500/25 cursor-pointer"
+          className="ml-auto flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 shrink-0 hover:bg-emerald-500/25 transition-colors cursor-pointer"
         >
           <Share2 className="h-3.5 w-3.5" />
           <span>Partager</span>
@@ -422,8 +462,10 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
 
       <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-800 bg-slate-900 p-1">
         <button
+          type="button"
           onClick={() => setSubTab('to-buy')}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold cursor-pointer ${
+          aria-pressed={subTab === 'to-buy'}
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
             subTab === 'to-buy' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -431,8 +473,10 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
           <span>Tomes</span>
         </button>
         <button
+          type="button"
           onClick={() => setSubTab('wishlist')}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold cursor-pointer ${
+          aria-pressed={subTab === 'wishlist'}
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
             subTab === 'wishlist'
               ? 'bg-indigo-600 text-white'
               : 'text-slate-400 hover:text-slate-200'
@@ -442,8 +486,10 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
           <span>Wishlist</span>
         </button>
         <button
+          type="button"
           onClick={() => setSubTab('memo')}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold cursor-pointer ${
+          aria-pressed={subTab === 'memo'}
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
             subTab === 'memo' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -456,11 +502,13 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
+              type="button"
               onClick={() => setOnlyNextLogical(!onlyNextLogical)}
-              className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+              aria-pressed={onlyNextLogical}
+              className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                 onlyNextLogical
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-slate-800 bg-slate-900 text-slate-400'
+                  : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
               }`}
             >
               {onlyNextLogical ? 'Prochain tome uniquement ✓' : 'Tous les manquants'}
@@ -470,11 +518,13 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
               {(['ALL', 'PAPA', 'MAMAN'] as const).map((loc) => (
                 <button
                   key={loc}
+                  type="button"
                   onClick={() => setLocationFilter(loc)}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                  aria-pressed={locationFilter === loc}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                     locationFilter === loc
                       ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
-                      : 'text-slate-400'
+                      : 'border border-transparent text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   {loc !== 'ALL' && <Home className="h-3 w-3" />}
@@ -495,15 +545,12 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
                   key={`${item.childSeriesId}-${item.volumeNumber}`}
                   className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-3"
                 >
-                  {item.coverUrl ? (
-                    <img
-                      src={item.coverUrl}
-                      alt={item.seriesTitle}
-                      className="h-16 w-12 rounded-lg object-cover shrink-0 bg-slate-800"
-                    />
-                  ) : (
-                    <div className="h-16 w-12 rounded-lg bg-slate-800 shrink-0" />
-                  )}
+                  <CoverImage
+                    src={item.coverUrl}
+                    alt={item.seriesTitle}
+                    className="h-16 w-12 rounded-lg shrink-0"
+                    iconClassName="h-4 w-4"
+                  />
 
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-1.5">
@@ -763,14 +810,20 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
       )}
 
       {showAddWish && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-4">
-          <form
-            onSubmit={handleCreateWish}
-            className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3"
-          >
+        <ModalShell
+          onClose={() => setShowAddWish(false)}
+          ariaLabel="Ajouter à la Wishlist"
+          maxWidthClass="max-w-md"
+        >
+          <form onSubmit={handleCreateWish} className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white">Ajouter à la Wishlist</h3>
-              <button type="button" onClick={() => setShowAddWish(false)} className="text-slate-400">
+              <button
+                type="button"
+                onClick={() => setShowAddWish(false)}
+                aria-label="Fermer"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -778,7 +831,8 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
             <select
               value={wishChildId}
               onChange={(e) => setWishChildId(Number(e.target.value))}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              aria-label="Enfant concerné"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
             >
               {children.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -790,10 +844,11 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
             <input
               type="text"
               required
+              autoFocus
               value={wishTitle}
               onChange={(e) => setWishTitle(e.target.value)}
               placeholder="Titre (ex: Figurine Zoro, Poster...)"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
             />
 
             <div className="grid grid-cols-2 gap-2">
@@ -804,14 +859,14 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
                 value={wishPrice}
                 onChange={(e) => setWishPrice(e.target.value)}
                 placeholder="Prix estimé"
-                className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
               />
               <input
                 type="url"
                 value={wishUrl}
                 onChange={(e) => setWishUrl(e.target.value)}
                 placeholder="Lien marchand (https://...)"
-                className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
               />
             </div>
 
@@ -820,7 +875,7 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
               value={wishNotes}
               onChange={(e) => setWishNotes(e.target.value)}
               placeholder="Notes (ex: Vu chez Cultura rayon fond droite)"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
             />
 
             <label className="flex items-center gap-2 text-xs text-purple-300 cursor-pointer">
@@ -835,12 +890,12 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-purple-600 hover:bg-purple-500 py-2.5 text-xs font-semibold text-white cursor-pointer"
+              className="w-full rounded-xl bg-purple-600 hover:bg-purple-500 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer"
             >
               Enregistrer
             </button>
           </form>
-        </div>
+        </ModalShell>
       )}
 
       {showShareModal && (

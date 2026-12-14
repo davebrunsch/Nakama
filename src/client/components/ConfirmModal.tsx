@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
+import { ModalShell } from './ModalShell';
 
 interface ConfirmModalProps {
   title: string;
@@ -16,8 +17,8 @@ export function ConfirmModal({
   onCancel,
 }: ConfirmModalProps) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4 shadow-2xl">
+    <ModalShell onClose={onCancel} ariaLabel={title} maxWidthClass="max-w-sm">
+      <div className="space-y-4">
         <div className="flex items-start gap-3">
           <div className="rounded-xl bg-rose-500/15 p-2 text-rose-400 shrink-0">
             <AlertTriangle className="h-5 w-5" />
@@ -32,19 +33,20 @@ export function ConfirmModal({
           <button
             type="button"
             onClick={onCancel}
-            className="flex-1 rounded-xl border border-slate-700 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 cursor-pointer"
+            className="flex-1 rounded-xl border border-slate-700 py-2.5 text-xs font-medium text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
           >
             Annuler
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-500 py-2 text-xs font-semibold text-white cursor-pointer"
+            className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-500 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer"
           >
             {confirmLabel}
           </button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }
+

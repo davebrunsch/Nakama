@@ -11,6 +11,7 @@ import {
   Search,
   Sparkles,
   Star,
+  X,
 } from 'lucide-react';
 import {
   EDITION_LABELS,
@@ -21,6 +22,7 @@ import {
   type SeriesLocation,
 } from '../types';
 import { AddSeriesModal } from './AddSeriesModal';
+import { CoverImage } from './CoverImage';
 import { SeriesDetailView } from './SeriesDetailView';
 import { ToastBanner, type ToastMessage } from './Toast';
 
@@ -179,6 +181,9 @@ export function LibraryView({
     0,
   );
 
+  const hasActiveFilters =
+    filterMode !== 'all' || locationFilter !== 'ALL' || search.trim().length > 0;
+
   const filteredSeries = series.filter((s) => {
     if (filterMode === 'to_read' && s.maxOwned <= s.lastReadVolume) return false;
     if (filterMode === 'incomplete' && !s.nextToBuy) return false;
@@ -193,10 +198,16 @@ export function LibraryView({
 
   const totalOwnedInView = filteredSeries.reduce((acc, s) => acc + s.ownedCount, 0);
 
+  function resetFilters() {
+    setFilterMode('all');
+    setLocationFilter('ALL');
+    setSearch('');
+  }
+
   return (
-    <div className="space-y-3.5 pb-24">
+    <div className="space-y-3.5 pb-16">
       {!isParent && unreadVolumesTotal > 0 && selectedChildId === currentUser.id && (
-        <div className="flex items-center justify-between rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-200">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-200">
           <span className="flex items-center gap-2 font-medium">
             <Sparkles className="h-4 w-4 text-indigo-400 shrink-0" />
             <span>
@@ -205,21 +216,24 @@ export function LibraryView({
             </span>
           </span>
           <button
+            type="button"
             onClick={() => setFilterMode(filterMode === 'to_read' ? 'all' : 'to_read')}
-            className="font-semibold text-indigo-300 underline cursor-pointer"
+            className="font-semibold text-indigo-300 underline shrink-0 cursor-pointer"
           >
             {filterMode === 'to_read' ? 'Tout voir' : 'Filtrer'}
           </button>
         </div>
       )}
 
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
         {isParent && (
           <button
+            type="button"
             onClick={() => setSelectedChildId('ALL')}
+            aria-pressed={selectedChildId === 'ALL'}
             className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
               selectedChildId === 'ALL'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-950/50'
                 : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
             }`}
           >
@@ -233,15 +247,17 @@ export function LibraryView({
           return (
             <button
               key={child.id}
+              type="button"
               onClick={() => setSelectedChildId(child.id)}
+              aria-pressed={active}
               className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
                 active
-                  ? 'bg-indigo-600 text-white'
+                  ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-950/50'
                   : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
               }`}
             >
               <span
-                className="h-2.5 w-2.5 rounded-full"
+                className="h-2.5 w-2.5 rounded-full ring-1 ring-white/20"
                 style={{ backgroundColor: child.avatarColor }}
               />
               <span>{child.isOwn ? 'Ma biblio' : child.displayName}</span>
@@ -253,14 +269,25 @@ export function LibraryView({
 
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
-          <Search className="h-4 w-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="h-4 w-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            aria-label="Filtrer les séries"
             placeholder="Filtrer les séries..."
-            className="w-full rounded-xl border border-slate-800 bg-slate-900 pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-800 bg-slate-900 pl-9 pr-8 py-2 text-xs text-white placeholder-slate-500 transition-colors focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Effacer la recherche"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
         {canEdit && (
@@ -283,9 +310,11 @@ export function LibraryView({
         )}
 
         <button
+          type="button"
           onClick={() => setViewMode(viewMode === 'list' ? 'grid' : 'list')}
+          aria-label={viewMode === 'list' ? 'Passer en vue couvertures' : 'Passer en vue liste'}
           title={viewMode === 'list' ? 'Vue couvertures' : 'Vue liste'}
-          className="rounded-xl border border-slate-800 bg-slate-900 p-2 text-slate-300 hover:text-white cursor-pointer"
+          className="rounded-xl border border-slate-800 bg-slate-900 p-2 text-slate-300 hover:border-slate-700 hover:text-white transition-colors cursor-pointer"
         >
           {viewMode === 'list' ? (
             <LayoutGrid className="h-4 w-4" />
@@ -296,10 +325,12 @@ export function LibraryView({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <button
+            type="button"
             onClick={() => setFilterMode('all')}
-            className={`rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+            aria-pressed={filterMode === 'all'}
+            className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
               filterMode === 'all'
                 ? 'bg-slate-800 text-white'
                 : 'text-slate-400 hover:text-slate-200'
@@ -308,8 +339,10 @@ export function LibraryView({
             Toutes
           </button>
           <button
+            type="button"
             onClick={() => setFilterMode('to_read')}
-            className={`rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+            aria-pressed={filterMode === 'to_read'}
+            className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
               filterMode === 'to_read'
                 ? 'bg-indigo-500/20 text-indigo-300'
                 : 'text-slate-400 hover:text-slate-200'
@@ -319,8 +352,10 @@ export function LibraryView({
           </button>
           {isParent && (
             <button
+              type="button"
               onClick={() => setFilterMode('incomplete')}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+              aria-pressed={filterMode === 'incomplete'}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                 filterMode === 'incomplete'
                   ? 'bg-emerald-500/20 text-emerald-300'
                   : 'text-slate-400 hover:text-slate-200'
@@ -335,11 +370,13 @@ export function LibraryView({
           {(['ALL', 'PAPA', 'MAMAN'] as const).map((loc) => (
             <button
               key={loc}
+              type="button"
               onClick={() => setLocationFilter(loc)}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium cursor-pointer ${
+              aria-pressed={locationFilter === loc}
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                 locationFilter === loc
                   ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'border border-transparent text-slate-400 hover:text-slate-200'
               }`}
             >
               {loc !== 'ALL' && <Home className="h-3 w-3" />}
@@ -349,38 +386,85 @@ export function LibraryView({
         </div>
       </div>
 
+      {series.length > 0 && (
+        <div className="flex items-center justify-between text-[11px] text-slate-500 px-0.5">
+          <span>
+            {filteredSeries.length} série{filteredSeries.length > 1 ? 's' : ''} •{' '}
+            {totalOwnedInView} tome{totalOwnedInView > 1 ? 's' : ''}
+          </span>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="text-indigo-400 hover:text-indigo-300 font-medium cursor-pointer"
+            >
+              Réinitialiser
+            </button>
+          )}
+        </div>
+      )}
+
       {filteredSeries.length === 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center">
-          <p className="text-sm text-slate-400">
-            Aucune série trouvée dans cette bibliothèque.
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center space-y-3">
+          <BookOpen className="h-8 w-8 text-slate-600 mx-auto" />
+          <p className="text-sm text-slate-300 font-medium">
+            {hasActiveFilters
+              ? 'Aucune série ne correspond à ces filtres.'
+              : 'Aucune série dans cette bibliothèque.'}
           </p>
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              Réinitialiser les filtres
+            </button>
+          ) : (
+            canEdit &&
+            activeChild && (
+              <button
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Ajouter une première série</span>
+              </button>
+            )
+          )}
         </div>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
           {filteredSeries.map((item) => {
+            const denom =
+              item.totalVolumesEditionFr > 0 ? item.totalVolumesEditionFr : item.ownedCount;
+            const ownedPct =
+              denom > 0 ? Math.min(100, Math.round((item.ownedCount / denom) * 100)) : 0;
+            const readPct =
+              denom > 0 ? Math.min(ownedPct, Math.round((item.lastReadVolume / denom) * 100)) : 0;
+            const isComplete =
+              item.totalVolumesEditionFr > 0 && item.ownedCount >= item.totalVolumesEditionFr;
             const isBagSelected = bagSelectedIds.includes(item.id);
+
             return (
               <button
                 key={item.id}
+                type="button"
                 onClick={() =>
                   bagMode ? toggleBagSelection(item.id) : onOpenSeriesChange(item.id)
                 }
-                className={`group relative flex flex-col text-left cursor-pointer ${
+                className={`group relative flex flex-col text-left active:scale-[0.98] transition-transform cursor-pointer ${
                   isBagSelected ? 'ring-2 ring-sky-400 rounded-xl p-0.5' : ''
                 }`}
               >
-                <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-900 group-hover:border-indigo-500/60 transition-colors">
-                  {item.coverUrl ? (
-                    <img
-                      src={item.coverUrl}
-                      alt={item.titleFr}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                    />
-                  ) : (
-                    <div className="h-full w-full flex items-center justify-center p-2 text-center text-[11px] text-slate-500">
-                      {item.titleFr}
-                    </div>
-                  )}
+                <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-900 group-hover:border-indigo-500/60 transition-colors shadow-sm">
+                  <CoverImage
+                    src={item.coverUrl}
+                    alt={item.titleFr}
+                    showFallbackTitle
+                    className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
 
                   {bagMode && (
                     <span
@@ -405,9 +489,26 @@ export function LibraryView({
                   )}
 
                   {item.nextToBuy && (
-                    <span className="absolute bottom-1.5 right-1.5 rounded-md bg-emerald-600/95 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
+                    <span className="absolute bottom-2 right-1.5 rounded-md bg-emerald-600/95 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
                       T.{item.nextToBuy}
                     </span>
+                  )}
+
+                  {denom > 0 && (
+                    <div className="absolute inset-x-0 bottom-0 h-1 bg-slate-950/75">
+                      <div
+                        className={`absolute inset-y-0 left-0 ${
+                          isComplete ? 'bg-emerald-500/45' : 'bg-indigo-500/45'
+                        }`}
+                        style={{ width: `${ownedPct}%` }}
+                      />
+                      <div
+                        className={`absolute inset-y-0 left-0 ${
+                          isComplete ? 'bg-emerald-400' : 'bg-sky-400'
+                        }`}
+                        style={{ width: `${readPct}%` }}
+                      />
+                    </div>
                   )}
                 </div>
                 <span className="mt-1.5 text-[11px] font-medium text-slate-200 line-clamp-1">
@@ -424,8 +525,10 @@ export function LibraryView({
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {filteredSeries.map((item) => {
-            const denom = item.totalVolumesEditionFr > 0 ? item.totalVolumesEditionFr : item.ownedCount;
-            const ownedPct = denom > 0 ? Math.min(100, Math.round((item.ownedCount / denom) * 100)) : 0;
+            const denom =
+              item.totalVolumesEditionFr > 0 ? item.totalVolumesEditionFr : item.ownedCount;
+            const ownedPct =
+              denom > 0 ? Math.min(100, Math.round((item.ownedCount / denom) * 100)) : 0;
             const readPct =
               denom > 0 ? Math.min(ownedPct, Math.round((item.lastReadVolume / denom) * 100)) : 0;
             const isComplete =
@@ -435,24 +538,21 @@ export function LibraryView({
             return (
               <button
                 key={item.id}
+                type="button"
                 onClick={() =>
                   bagMode ? toggleBagSelection(item.id) : onOpenSeriesChange(item.id)
                 }
-                className={`flex gap-3 rounded-2xl border p-3 text-left transition-colors cursor-pointer ${
+                className={`flex gap-3 rounded-2xl border p-3 text-left active:scale-[0.99] transition-all cursor-pointer ${
                   isBagSelected
                     ? 'border-sky-400 bg-sky-500/10'
-                    : 'border-slate-800 bg-slate-900/80 hover:border-indigo-500/50'
+                    : 'border-slate-800/90 bg-slate-900/80 hover:bg-slate-900 hover:border-indigo-500/50'
                 }`}
               >
-                {item.coverUrl ? (
-                  <img
-                    src={item.coverUrl}
-                    alt={item.titleFr}
-                    className="h-24 w-16 rounded-lg object-cover shrink-0 bg-slate-800"
-                  />
-                ) : (
-                  <div className="h-24 w-16 rounded-lg bg-slate-800 shrink-0" />
-                )}
+                <CoverImage
+                  src={item.coverUrl}
+                  alt={item.titleFr}
+                  className="h-24 w-16 rounded-lg shrink-0"
+                />
 
                 <div className="min-w-0 flex-1 flex flex-col justify-between">
                   <div>
@@ -567,9 +667,10 @@ export function LibraryView({
 
       {canEdit && activeChild && !bagMode && (
         <button
+          type="button"
           onClick={() => setShowAddModal(true)}
           aria-label="Ajouter une série"
-          className="fixed bottom-20 right-4 z-30 flex h-13 w-13 items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow-xl shadow-emerald-950/50 transition-transform active:scale-95 cursor-pointer"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-30 flex h-13 w-13 items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow-xl shadow-emerald-950/60 ring-1 ring-emerald-400/30 transition-all active:scale-95 cursor-pointer"
         >
           <Plus className="h-6 w-6" />
         </button>
@@ -593,3 +694,4 @@ export function LibraryView({
     </div>
   );
 }
+

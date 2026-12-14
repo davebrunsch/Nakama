@@ -17,6 +17,8 @@ import {
 import {
   EDITION_LABELS,
   LOCATION_LABELS,
+  VOLUME_CATEGORY_LABELS,
+  VOLUME_STATUS_LABELS,
   type ChildProfile,
   type EditionVariant,
   type LibrarySeriesItem,
@@ -25,6 +27,8 @@ import {
   type VolumeItem,
 } from '../types';
 import { ConfirmModal } from './ConfirmModal';
+import { CoverImage } from './CoverImage';
+import { ModalShell } from './ModalShell';
 import { ToastBanner, type ToastMessage } from './Toast';
 
 interface CharacterItem {
@@ -434,17 +438,13 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
             />
           </>
         )}
-        {series.coverUrl ? (
-          <img
-            src={series.coverUrl}
-            alt={series.titleFr}
-            className="relative h-28 w-20 rounded-xl object-cover shrink-0 bg-slate-800 shadow-lg ring-1 ring-white/10"
-          />
-        ) : (
-          <div className="relative h-28 w-20 rounded-xl bg-slate-800 shrink-0" />
-        )}
+        <CoverImage
+          src={series.coverUrl}
+          alt={series.titleFr}
+          className="relative h-28 w-20 rounded-xl shrink-0 shadow-lg ring-1 ring-white/10"
+        />
 
-        <div className="min-w-0 flex-1 space-y-2">
+        <div className="relative min-w-0 flex-1 space-y-2">
           <div>
             <h2 className="text-lg font-bold text-white leading-tight">{series.titleFr}</h2>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
@@ -452,7 +452,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                 {EDITION_LABELS[series.trackedEdition]}
               </span>
               {series.publisherFr && (
-                <span className="rounded-md bg-slate-800 px-2 py-0.5 text-slate-300">
+                <span className="rounded-md bg-slate-800/90 px-2 py-0.5 text-slate-300">
                   {series.publisherFr}
                 </span>
               )}
@@ -473,7 +473,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
               <button
                 type="button"
                 onClick={handleQuickBuyNext}
-                className="inline-flex items-center gap-1 rounded-full bg-emerald-600 hover:bg-emerald-500 px-3 py-1 text-[11px] font-semibold text-white cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-600 hover:bg-emerald-500 px-3 py-1 text-[11px] font-semibold text-white cursor-pointer transition-colors active:scale-95"
               >
                 <ShoppingBag className="h-3 w-3" />
                 <span>J&apos;ai acheté le T.{series.nextToBuy}</span>
@@ -494,6 +494,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
               key={loc}
               type="button"
               disabled={!canEdit}
+              aria-pressed={series.location === loc}
               onClick={() => handleUpdateLocation(loc)}
               className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                 series.location === loc
@@ -565,8 +566,10 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
           <div className="flex items-center gap-2">
             {canEdit && (
               <button
+                type="button"
+                aria-label="Diminuer le dernier tome lu"
                 onClick={() => handleUpdateLastRead(series.lastReadVolume - 1)}
-                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 cursor-pointer"
+                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 transition-colors cursor-pointer"
               >
                 <Minus className="h-3.5 w-3.5" />
               </button>
@@ -576,8 +579,10 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
             </span>
             {canEdit && (
               <button
+                type="button"
+                aria-label="Augmenter le dernier tome lu"
                 onClick={() => handleUpdateLastRead(series.lastReadVolume + 1)}
-                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 cursor-pointer"
+                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 transition-colors cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
@@ -590,8 +595,10 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
           <div className="flex items-center gap-2">
             {canEdit && (
               <button
+                type="button"
+                aria-label="Diminuer le nombre de tomes parus en VF"
                 onClick={() => handleUpdateTotalFr(series.totalVolumesEditionFr - 1)}
-                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 cursor-pointer"
+                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 transition-colors cursor-pointer"
               >
                 <Minus className="h-3.5 w-3.5" />
               </button>
@@ -601,8 +608,10 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
             </span>
             {canEdit && (
               <button
+                type="button"
+                aria-label="Augmenter le nombre de tomes parus en VF"
                 onClick={() => handleUpdateTotalFr(series.totalVolumesEditionFr + 1)}
-                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 cursor-pointer"
+                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 transition-colors cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
@@ -624,12 +633,13 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
             max={500}
             value={batchUpTo}
             onChange={(e) => setBatchUpTo(e.target.value)}
+            aria-label="Numéro du dernier tome possédé"
             placeholder="ex: 12"
             className="w-20 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-sm text-white focus:border-emerald-500 focus:outline-none"
           />
           <button
             type="submit"
-            className="ml-auto flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+            className="ml-auto flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
           >
             <Check className="h-3.5 w-3.5" />
             <span>Valider</span>
@@ -637,10 +647,12 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
         </form>
       )}
 
-      <div className="flex gap-2 overflow-x-auto border-b border-slate-800 pb-2">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar border-b border-slate-800 pb-2">
         <button
+          type="button"
           onClick={() => setSubTab('main')}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 cursor-pointer ${
+          aria-pressed={subTab === 'main'}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
             subTab === 'main'
               ? 'bg-indigo-600 text-white'
               : 'bg-slate-900 text-slate-400 hover:text-slate-200'
@@ -649,8 +661,10 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
           Tomes ({series.ownedCount})
         </button>
         <button
+          type="button"
           onClick={() => setSubTab('characters')}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 cursor-pointer ${
+          aria-pressed={subTab === 'characters'}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
             subTab === 'characters'
               ? 'bg-indigo-600 text-white'
               : 'bg-slate-900 text-slate-400 hover:text-slate-200'
@@ -659,8 +673,10 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
           Top 3 Persos ({characters.filter((c) => c.rank !== null).length}/3)
         </button>
         <button
+          type="button"
           onClick={() => setSubTab('spinoff')}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 cursor-pointer ${
+          aria-pressed={subTab === 'spinoff'}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
             subTab === 'spinoff'
               ? 'bg-indigo-600 text-white'
               : 'bg-slate-900 text-slate-400 hover:text-slate-200'
@@ -828,10 +844,12 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                       {v.customTitle || `Tome ${v.volumeNumber}`}
                     </span>
                     <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
-                      {v.category}
+                      {VOLUME_CATEGORY_LABELS[v.category]}
                     </span>
                   </div>
-                  <span className="text-xs text-emerald-400 font-medium">{v.status}</span>
+                  <span className="text-xs text-emerald-400 font-medium">
+                    {VOLUME_STATUS_LABELS[v.status]}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -849,6 +867,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                 <select
                   value={spinoffCat}
                   onChange={(e) => setSpinoffCat(e.target.value as VolumeCategory)}
+                  aria-label="Catégorie"
                   className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
                 >
                   <option value="SPINOFF">Spin-off / T.0</option>
@@ -861,6 +880,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                   min={0}
                   value={spinoffNum}
                   onChange={(e) => setSpinoffNum(e.target.value)}
+                  aria-label="Numéro"
                   placeholder="N°"
                   className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
                 />
@@ -875,7 +895,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
               </div>
               <button
                 type="submit"
-                className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-500 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-500 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
               >
                 Ajouter
               </button>
@@ -885,11 +905,12 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
       )}
 
       {editingVolume && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-4">
-          <form
-            onSubmit={saveVolumeOptions}
-            className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3"
-          >
+        <ModalShell
+          onClose={() => setEditingVolume(null)}
+          ariaLabel={`Options du Tome ${editingVolume.volumeNumber}`}
+          maxWidthClass="max-w-sm"
+        >
+          <form onSubmit={saveVolumeOptions} className="space-y-3">
             <h3 className="text-sm font-bold text-white">
               Options du Tome {editingVolume.volumeNumber}
             </h3>
@@ -899,7 +920,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
               <select
                 value={editVariant}
                 onChange={(e) => setEditVariant(e.target.value as EditionVariant)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
               >
                 <option value="CLASSIC">Classique</option>
                 <option value="COLLECTOR">Collector / Limitée ★</option>
@@ -918,7 +939,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                 value={editEndNum}
                 onChange={(e) => setEditEndNum(e.target.value)}
                 placeholder="Laisser vide si simple"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
               />
             </div>
 
@@ -939,7 +960,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                 value={editNotes}
                 onChange={(e) => setEditNotes(e.target.value)}
                 placeholder="Ex: Jaquette alternative..."
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
               />
             </div>
 
@@ -953,7 +974,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                 <button
                   type="button"
                   onClick={() => handleReturnVolume(editingVolume.id)}
-                  className="w-full rounded-lg bg-emerald-600 hover:bg-emerald-500 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                  className="w-full rounded-lg bg-emerald-600 hover:bg-emerald-500 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
                 >
                   Marquer comme rendu !
                 </button>
@@ -970,7 +991,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                             onClick={() =>
                               handleLoanVolume(editingVolume.id, { loanedToUserId: sib.id })
                             }
-                            className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20 cursor-pointer"
+                            className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20 transition-colors cursor-pointer"
                           >
                             Prêter à {sib.displayName}
                           </button>
@@ -984,7 +1005,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                       value={friendLoanName}
                       onChange={(e) => setFriendLoanName(e.target.value)}
                       placeholder="Ou prénom d'un copain..."
-                      className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white"
+                      className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white focus:border-amber-500 focus:outline-none"
                     />
                     <button
                       type="button"
@@ -992,7 +1013,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                       onClick={() =>
                         handleLoanVolume(editingVolume.id, { loanedToName: friendLoanName.trim() })
                       }
-                      className="rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 px-2.5 py-1 text-xs font-semibold text-white cursor-pointer"
+                      className="rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 px-2.5 py-1 text-xs font-semibold text-white transition-colors cursor-pointer"
                     >
                       Prêter
                     </button>
@@ -1012,14 +1033,14 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                     <button
                       type="button"
                       onClick={() => handleSecretAction(editingVolume.volumeNumber, 'GIFT_NOW')}
-                      className="flex-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                      className="flex-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
                     >
                       Offrir maintenant !
                     </button>
                     <button
                       type="button"
                       onClick={() => handleSecretAction(editingVolume.volumeNumber, 'CANCEL_SECRET')}
-                      className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 cursor-pointer"
+                      className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
                     >
                       Annuler
                     </button>
@@ -1028,7 +1049,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                   <button
                     type="button"
                     onClick={() => handleSecretAction(editingVolume.volumeNumber, 'BUY_SECRET')}
-                    className="w-full rounded-lg bg-purple-600 hover:bg-purple-500 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                    className="w-full rounded-lg bg-purple-600 hover:bg-purple-500 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
                     Marquer « Acheté en secret »
                   </button>
@@ -1042,28 +1063,32 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
               <button
                 type="button"
                 onClick={() => setEditingVolume(null)}
-                className="flex-1 rounded-xl border border-slate-700 py-2 text-xs text-slate-300 cursor-pointer"
+                className="flex-1 rounded-xl border border-slate-700 py-2.5 text-xs text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 Annuler
               </button>
               <button
                 type="submit"
-                className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer"
               >
                 Enregistrer
               </button>
             </div>
           </form>
-        </div>
+        </ModalShell>
       )}
 
       {secretPromptNum !== null && isParent && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3">
+        <ModalShell
+          onClose={() => setSecretPromptNum(null)}
+          ariaLabel={`Tome ${secretPromptNum} manquant`}
+          maxWidthClass="max-w-sm"
+        >
+          <div className="space-y-3">
             <h3 className="text-sm font-bold text-white">
               Tome {secretPromptNum} (Manquant)
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-400 leading-relaxed">
               Souhaitez-vous acheter ce tome en secret pour un futur cadeau ? Il restera invisible
               pour l&apos;enfant jusqu&apos;à ce que vous cliquiez sur « Offrir ».
             </p>
@@ -1071,20 +1096,20 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
               <button
                 type="button"
                 onClick={() => handleSecretAction(secretPromptNum, 'BUY_SECRET')}
-                className="w-full rounded-xl bg-purple-600 hover:bg-purple-500 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="w-full rounded-xl bg-purple-600 hover:bg-purple-500 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer"
               >
                 Marquer « Acheté en secret » 🎁
               </button>
               <button
                 type="button"
                 onClick={() => setSecretPromptNum(null)}
-                className="w-full rounded-xl border border-slate-700 py-2 text-xs text-slate-300 cursor-pointer"
+                className="w-full rounded-xl border border-slate-700 py-2.5 text-xs text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 Fermer
               </button>
             </div>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {showDeleteConfirm && (

@@ -8,6 +8,8 @@ import {
   type SeriesLocation,
   type TrackedEdition,
 } from '../types';
+import { CoverImage } from './CoverImage';
+import { ModalShell } from './ModalShell';
 
 interface AddSeriesModalProps {
   childId: number;
@@ -127,48 +129,50 @@ export function AddSeriesModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
-      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div>
-            <h2 className="text-base font-bold text-white">Ajouter une série</h2>
-            {childrenList && childrenList.length > 1 ? (
-              <select
-                value={targetChildId}
-                onChange={(e) => setTargetChildId(Number(e.target.value))}
-                className="mt-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 focus:border-indigo-500 focus:outline-none"
-              >
-                {childrenList.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    Bibliothèque de {c.displayName}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <p className="text-xs text-slate-400">Bibliothèque de {childName}</p>
-            )}
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
+    <ModalShell onClose={onClose} ariaLabel="Ajouter une série" maxWidthClass="max-w-lg">
+      <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div>
+          <h2 className="text-base font-bold text-white">Ajouter une série</h2>
+          {childrenList && childrenList.length > 1 ? (
+            <select
+              value={targetChildId}
+              onChange={(e) => setTargetChildId(Number(e.target.value))}
+              aria-label="Bibliothèque cible"
+              className="mt-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 focus:border-indigo-500 focus:outline-none"
+            >
+              {childrenList.map((c) => (
+                <option key={c.id} value={c.id}>
+                  Bibliothèque de {c.displayName}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <p className="text-xs text-slate-400">Bibliothèque de {childName}</p>
+          )}
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fermer"
+          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
 
-        {!selected && !manualMode ? (
-          <div className="mt-4 space-y-3">
-            <div className="relative">
-              <Search className="h-4 w-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Rechercher un manga (ex: One Piece, Naruto, Spy x Family)..."
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
+      {!selected && !manualMode ? (
+        <div className="mt-4 space-y-3">
+          <div className="relative">
+            <Search className="h-4 w-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Rechercher un manga (ex: One Piece, Naruto, Spy x Family)..."
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            />
+          </div>
 
             {searching && (
               <div className="flex items-center justify-center gap-2 py-6 text-sm text-slate-400">
@@ -191,15 +195,12 @@ export function AddSeriesModal({
                   onClick={() => handleSelectManga(item)}
                   className="w-full flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 text-left hover:border-indigo-500/60 hover:bg-slate-800/60 transition-colors cursor-pointer"
                 >
-                  {item.coverUrl ? (
-                    <img
-                      src={item.coverUrl}
-                      alt={item.titleFr}
-                      className="h-14 w-10 rounded-md object-cover shrink-0 bg-slate-800"
-                    />
-                  ) : (
-                    <div className="h-14 w-10 rounded-md bg-slate-800 shrink-0" />
-                  )}
+                  <CoverImage
+                    src={item.coverUrl}
+                    alt={item.titleFr}
+                    className="h-14 w-10 rounded-md shrink-0"
+                    iconClassName="h-4 w-4"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold text-sm text-white truncate">{item.titleFr}</div>
                     {item.titleOriginal && (
@@ -220,7 +221,7 @@ export function AddSeriesModal({
                 setManualMode(true);
                 setManualTitle(query.trim());
               }}
-              className="w-full rounded-xl border border-dashed border-slate-700 py-2.5 text-xs font-medium text-slate-300 hover:border-indigo-500 hover:text-indigo-300 cursor-pointer"
+              className="w-full rounded-xl border border-dashed border-slate-700 py-2.5 text-xs font-medium text-slate-300 hover:border-indigo-500 hover:text-indigo-300 transition-colors cursor-pointer"
             >
               Série introuvable ? Ajouter manuellement
             </button>
@@ -229,13 +230,12 @@ export function AddSeriesModal({
           <form onSubmit={handleSubmit} className="mt-4 space-y-4">
             {selected && (
               <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-                {selected.coverUrl && (
-                  <img
-                    src={selected.coverUrl}
-                    alt={selected.titleFr}
-                    className="h-14 w-10 rounded-md object-cover shrink-0"
-                  />
-                )}
+                <CoverImage
+                  src={selected.coverUrl}
+                  alt={selected.titleFr}
+                  className="h-14 w-10 rounded-md shrink-0"
+                  iconClassName="h-4 w-4"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold text-sm text-white truncate">{selected.titleFr}</div>
                   <button
@@ -365,14 +365,13 @@ export function AddSeriesModal({
             <button
               type="submit"
               disabled={saving}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 py-2.5 text-sm font-semibold text-white cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer"
             >
               <BookPlus className="h-4 w-4" />
               <span>{saving ? 'Ajout en cours...' : 'Ajouter à la bibliothèque'}</span>
             </button>
           </form>
         )}
-      </div>
-    </div>
+    </ModalShell>
   );
 }

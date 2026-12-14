@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { BookOpen, CheckCircle2, Gift, Heart, Sparkles, X } from 'lucide-react';
+import { BookOpen, Calendar, CheckCircle2, Gift, Heart, Sparkles, X } from 'lucide-react';
 import { EDITION_LABELS, type TrackedEdition } from '../types';
+import { CoverImage } from './CoverImage';
+import { ModalShell } from './ModalShell';
+import { NakamaLogo } from './NakamaLogo';
 import { ToastBanner, type ToastMessage } from './Toast';
 
 interface PublicShareData {
@@ -109,8 +112,28 @@ export function SharePublicPage({ token }: { token: string }) {
 
   if (loading) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-400 text-sm">
-        Chargement des idées cadeaux...
+      <main className="min-h-screen bg-slate-950 p-4">
+        <div className="mx-auto max-w-xl space-y-5 pt-6 animate-pulse">
+          <div className="space-y-2">
+            <div className="h-5 w-32 rounded-full bg-slate-800" />
+            <div className="h-7 w-64 rounded bg-slate-800" />
+            <div className="h-4 w-full rounded bg-slate-900" />
+          </div>
+          <div className="space-y-3">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div
+                key={i}
+                className="flex items-center gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3"
+              >
+                <div className="h-16 w-12 rounded-lg bg-slate-800 shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-2/3 rounded bg-slate-800" />
+                  <div className="h-3 w-1/3 rounded bg-slate-800/70" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </main>
     );
   }
@@ -129,16 +152,22 @@ export function SharePublicPage({ token }: { token: string }) {
 
   return (
     <main className="min-h-screen bg-slate-950 pb-12">
-      <header className="border-b border-slate-800 bg-slate-900/70 px-4 py-5">
-        <div className="mx-auto max-w-xl space-y-1">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-purple-300">
-            <Gift className="h-3 w-3" />
-            <span>{data.label}</span>
+      <header className="border-b border-slate-800 bg-slate-900/70 px-4 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-5">
+        <div className="mx-auto max-w-xl space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/15 border border-purple-500/25 px-2.5 py-0.5 text-[11px] font-semibold text-purple-300">
+              <Gift className="h-3 w-3" />
+              <span>{data.label}</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-slate-400">
+              <NakamaLogo className="h-4 w-4" />
+              <span className="font-display font-semibold text-slate-300">Nakama</span>
+            </div>
           </div>
           <h1 className="text-xl font-bold text-white">
             Idées cadeaux pour {data.childName}
           </h1>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-400 leading-relaxed">
             Cliquez sur « Je m&apos;en occupe ! » pour réserver un cadeau et éviter les doublons en famille.
           </p>
         </div>
@@ -162,15 +191,12 @@ export function SharePublicPage({ token }: { token: string }) {
                   key={`${v.childSeriesId}-${v.volumeNumber}`}
                   className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-3"
                 >
-                  {v.coverUrl ? (
-                    <img
-                      src={v.coverUrl}
-                      alt={v.seriesTitle}
-                      className="h-16 w-12 rounded-lg object-cover shrink-0 bg-slate-800"
-                    />
-                  ) : (
-                    <div className="h-16 w-12 rounded-lg bg-slate-800 shrink-0" />
-                  )}
+                  <CoverImage
+                    src={v.coverUrl}
+                    alt={v.seriesTitle}
+                    className="h-16 w-12 rounded-lg shrink-0"
+                    iconClassName="h-4 w-4"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold text-sm text-white truncate">{v.seriesTitle}</div>
                     <div className="mt-1 flex items-center gap-2 text-xs">
@@ -181,6 +207,7 @@ export function SharePublicPage({ token }: { token: string }) {
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() =>
                       setReservingTarget({
                         itemType: 'VOLUME',
@@ -189,7 +216,7 @@ export function SharePublicPage({ token }: { token: string }) {
                         label: `${v.seriesTitle} — Tome ${v.volumeNumber}`,
                       })
                     }
-                    className="rounded-xl bg-purple-600 hover:bg-purple-500 px-3 py-2 text-xs font-semibold text-white shrink-0 cursor-pointer"
+                    className="rounded-xl bg-purple-600 hover:bg-purple-500 px-3 py-2 text-xs font-semibold text-white shrink-0 transition-colors active:scale-95 cursor-pointer"
                   >
                     Je m&apos;en occupe !
                   </button>
@@ -217,6 +244,7 @@ export function SharePublicPage({ token }: { token: string }) {
                     {w.childNotes && <p className="mt-0.5 text-xs text-slate-400">{w.childNotes}</p>}
                   </div>
                   <button
+                    type="button"
                     onClick={() =>
                       setReservingTarget({
                         itemType: 'WISHLIST',
@@ -224,7 +252,7 @@ export function SharePublicPage({ token }: { token: string }) {
                         label: w.title,
                       })
                     }
-                    className="rounded-xl bg-purple-600 hover:bg-purple-500 px-3 py-2 text-xs font-semibold text-white shrink-0 cursor-pointer"
+                    className="rounded-xl bg-purple-600 hover:bg-purple-500 px-3 py-2 text-xs font-semibold text-white shrink-0 transition-colors active:scale-95 cursor-pointer"
                   >
                     Je m&apos;en occupe !
                   </button>
@@ -250,6 +278,7 @@ export function SharePublicPage({ token }: { token: string }) {
                     <img
                       src={ch.imageUrl}
                       alt={ch.name}
+                      loading="lazy"
                       className="h-14 w-14 rounded-full object-cover bg-slate-800"
                     />
                   ) : (
@@ -264,20 +293,27 @@ export function SharePublicPage({ token }: { token: string }) {
             </div>
           </section>
         )}
+
+        <footer className="flex items-center justify-center gap-1.5 pt-2 text-[11px] text-slate-500">
+          <Calendar className="h-3 w-3" />
+          <span>Lien valide jusqu&apos;au {new Date(data.expiresAt).toLocaleDateString('fr-FR')}</span>
+        </footer>
       </div>
 
       {reservingTarget && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-4">
-          <form
-            onSubmit={handleConfirmReserve}
-            className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3.5"
-          >
+        <ModalShell
+          onClose={() => setReservingTarget(null)}
+          ariaLabel="Réserver ce cadeau"
+          maxWidthClass="max-w-sm"
+        >
+          <form onSubmit={handleConfirmReserve} className="space-y-3.5">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white">Réserver ce cadeau</h3>
               <button
                 type="button"
                 onClick={() => setReservingTarget(null)}
-                className="text-slate-400"
+                aria-label="Fermer"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -290,21 +326,22 @@ export function SharePublicPage({ token }: { token: string }) {
               value={reserverName}
               onChange={(e) => setReserverName(e.target.value)}
               placeholder="Votre prénom (ex: Mamie, Tonton Marc...)"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
             />
             <button
               type="submit"
               disabled={submitting}
-              className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 py-2.5 text-xs font-semibold text-white cursor-pointer"
+              className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer"
             >
               <CheckCircle2 className="h-4 w-4" />
               <span>{submitting ? 'Réservation...' : 'Confirmer la réservation'}</span>
             </button>
           </form>
-        </div>
+        </ModalShell>
       )}
 
       <ToastBanner toast={toast} />
     </main>
   );
 }
+

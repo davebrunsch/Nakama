@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Copy, MessageCircle, Share2, Trash2, X } from 'lucide-react';
 import type { ChildProfile } from '../types';
+import { ModalShell } from './ModalShell';
 
 interface ShareLinkItem {
   id: number;
@@ -84,14 +85,19 @@ export function ShareModal({ childrenList, onClose, onToast }: ShareModalProps) 
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
-      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+    <ModalShell onClose={onClose} ariaLabel="Partager avec la famille" maxWidthClass="max-w-md">
+      <div className="space-y-4">
         <div className="flex items-center justify-between pb-2 border-b border-slate-800">
           <div className="flex items-center gap-2">
             <Share2 className="h-4 w-4 text-emerald-400" />
             <h3 className="text-sm font-bold text-white">Partager avec la famille</h3>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -102,7 +108,8 @@ export function ShareModal({ childrenList, onClose, onToast }: ShareModalProps) 
             <select
               value={childId}
               onChange={(e) => setChildId(Number(e.target.value))}
-              className="rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white"
+              aria-label="Enfant concerné"
+              className="rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
             >
               {childrenList.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -116,8 +123,9 @@ export function ShareModal({ childrenList, onClose, onToast }: ShareModalProps) 
               max={365}
               value={days}
               onChange={(e) => setDays(e.target.value)}
+              aria-label="Durée de validité en jours"
               placeholder="Jours (30)"
-              className="rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white"
+              className="rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
             />
           </div>
           <input
@@ -126,12 +134,12 @@ export function ShareModal({ childrenList, onClose, onToast }: ShareModalProps) 
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="Événement (ex: Noël 2026)"
-            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
           />
           <button
             type="submit"
             disabled={creating}
-            className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 py-2 text-xs font-semibold text-white cursor-pointer"
+            className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
           >
             {creating ? 'Création...' : 'Générer le lien'}
           </button>
@@ -158,8 +166,10 @@ export function ShareModal({ childrenList, onClose, onToast }: ShareModalProps) 
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() => handleDelete(l.id)}
-                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                    aria-label={`Révoquer le lien ${l.label}`}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400 transition-colors cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -170,7 +180,7 @@ export function ShareModal({ childrenList, onClose, onToast }: ShareModalProps) 
                     <button
                       type="button"
                       onClick={() => copyLink(l.token)}
-                      className="flex-1 flex items-center justify-center gap-1 rounded-lg border border-slate-700 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-800 cursor-pointer"
+                      className="flex-1 flex items-center justify-center gap-1 rounded-lg border border-slate-700 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
                     >
                       <Copy className="h-3 w-3" />
                       <span>Copier</span>
@@ -178,7 +188,7 @@ export function ShareModal({ childrenList, onClose, onToast }: ShareModalProps) 
                     <button
                       type="button"
                       onClick={() => shareWhatsApp(l)}
-                      className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-emerald-600/20 border border-emerald-500/40 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-600/30 cursor-pointer"
+                      className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-emerald-600/20 border border-emerald-500/40 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-600/30 transition-colors cursor-pointer"
                     >
                       <MessageCircle className="h-3 w-3" />
                       <span>WhatsApp</span>
@@ -190,6 +200,7 @@ export function ShareModal({ childrenList, onClose, onToast }: ShareModalProps) 
           )}
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }
+

@@ -95,3 +95,25 @@ export const LOCATION_LABELS: Record<SeriesLocation, string> = {
   MAMAN: 'Chez Maman',
   SHARED: 'Partagé',
 };
+
+export const VOLUME_CATEGORY_LABELS: Record<VolumeCategory, string> = {
+  MAIN: 'Série principale',
+  SPINOFF: 'Spin-off / T.0',
+  GUIDEBOOK: 'Guidebook',
+  NOVEL: 'Roman',
+  BOXSET: 'Coffret',
+};
+
+export const VOLUME_STATUS_LABELS: Record<VolumeStatus, string> = {
+  OWNED: 'Possédé',
+  MISSING: 'Manquant',
+  LOANED: 'Prêté',
+};
+
+export const EDITION_VARIANT_LABELS: Record<EditionVariant, string> = {
+  CLASSIC: 'Classique',
+  COLLECTOR: 'Collector',
+  PERFECT: 'Perfect',
+  DOUBLE: 'Double',
+};
+

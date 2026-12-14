@@ -15,12 +15,14 @@ import {
 } from 'lucide-react';
 import {
   EDITION_LABELS,
+  EDITION_VARIANT_LABELS,
   LOCATION_LABELS,
   type ChildProfile,
   type LibrarySeriesItem,
   type SafeUser,
   type SeriesLocation,
 } from '../types';
+import { CoverImage } from './CoverImage';
 import { ToastBanner, type ToastMessage } from './Toast';
 
 interface IsbnMetadata {
@@ -425,15 +427,12 @@ export function ScannerView({ currentUser }: ScannerViewProps) {
       {lookupResult && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-3">
           <div className="flex gap-3">
-            {lookupResult.metadata.coverUrl ? (
-              <img
-                src={lookupResult.metadata.coverUrl}
-                alt={lookupResult.metadata.title ?? 'Couverture'}
-                className="h-20 w-14 rounded-lg object-cover shrink-0 bg-slate-800"
-              />
-            ) : (
-              <div className="h-20 w-14 rounded-lg bg-slate-800 shrink-0" />
-            )}
+            <CoverImage
+              src={lookupResult.metadata.coverUrl}
+              alt={lookupResult.metadata.title ?? 'Couverture'}
+              className="h-20 w-14 rounded-lg shrink-0"
+              iconClassName="h-4 w-4"
+            />
 
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold text-white">
@@ -447,7 +446,7 @@ export function ScannerView({ currentUser }: ScannerViewProps) {
                 )}
                 {lookupResult.metadata.detectedVariant !== 'CLASSIC' && (
                   <span className="rounded bg-yellow-500/20 px-2 py-0.5 font-semibold text-yellow-300">
-                    {lookupResult.metadata.detectedVariant}
+                    {EDITION_VARIANT_LABELS[lookupResult.metadata.detectedVariant]}
                   </span>
                 )}
                 {lookupResult.metadata.publisher && (
