@@ -508,95 +508,65 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-200">
-            <BookMarked className="h-4 w-4 text-indigo-400" />
-            <span>Dernier tome lu</span>
+      <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowManageDrawer((prev) => !prev)}
+          aria-expanded={showManageDrawer}
+          className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-slate-900/90 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-300 min-w-0">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <span>Options de la série</span>
           </div>
-          <div className="flex items-center gap-2">
-            {canEdit && (
-              <button
-                type="button"
-                aria-label="Diminuer le dernier tome lu"
-                onClick={() => handleUpdateLastRead(series.lastReadVolume - 1)}
-                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 transition-colors cursor-pointer"
-              >
-                <Minus className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <span className="min-w-10 text-center font-mono text-sm font-bold text-white">
-              T.{series.lastReadVolume}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
+              <Home className="h-2.5 w-2.5" />
+              {LOCATION_LABELS[series.location]}
             </span>
-            {canEdit && (
-              <button
-                type="button"
-                aria-label="Augmenter le dernier tome lu"
-                onClick={() => handleUpdateLastRead(series.lastReadVolume + 1)}
-                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 transition-colors cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
+            {series.rating && (
+              <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" />
+                {series.rating}/5
+              </span>
             )}
+            <ChevronDown
+              className={`h-4 w-4 text-slate-400 transition-transform ${
+                showManageDrawer ? 'rotate-180' : ''
+              }`}
+            />
           </div>
-        </div>
+        </button>
 
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-            <Home className="h-4 w-4 text-sky-400" />
-            <span>Maison</span>
-          </div>
-          <div className="flex items-center gap-1">
-            {(['PAPA', 'MAMAN', 'SHARED'] as const).map((loc) => (
-              <button
-                key={loc}
-                type="button"
-                disabled={!canEdit}
-                aria-pressed={series.location === loc}
-                onClick={() => handleUpdateLocation(loc)}
-                className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
-                  series.location === loc
-                    ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                    : 'bg-slate-950 text-slate-400 border border-slate-800 hover:text-slate-200'
-                } ${canEdit ? 'cursor-pointer' : 'cursor-default'}`}
-              >
-                {LOCATION_LABELS[loc]}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {(canEdit || series.rating || series.review) && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setShowManageDrawer((prev) => !prev)}
-            aria-expanded={showManageDrawer}
-            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-slate-900/90 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-300 min-w-0">
-              <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-              <span>Note, parutions VF &amp; saisie express</span>
+        {showManageDrawer && (
+          <div className="border-t border-slate-800/80 p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
+                <Home className="h-3.5 w-3.5 text-sky-400" />
+                <span>Maison</span>
+              </div>
+              <div className="flex items-center gap-1">
+                {(['PAPA', 'MAMAN', 'SHARED'] as const).map((loc) => (
+                  <button
+                    key={loc}
+                    type="button"
+                    disabled={!canEdit}
+                    aria-pressed={series.location === loc}
+                    onClick={() => handleUpdateLocation(loc)}
+                    className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+                      series.location === loc
+                        ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                        : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
+                    } ${canEdit ? 'cursor-pointer' : 'cursor-default'}`}
+                  >
+                    {LOCATION_LABELS[loc]}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {series.rating && (
-                <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                  <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" />
-                  {series.rating}/5
-                </span>
-              )}
-              <ChevronDown
-                className={`h-4 w-4 text-slate-400 transition-transform ${
-                  showManageDrawer ? 'rotate-180' : ''
-                }`}
-              />
-            </div>
-          </button>
 
-          {showManageDrawer && (
-            <div className="border-t border-slate-800/80 p-3.5 space-y-3">
-              <div className="space-y-2">
+            {(canEdit || series.rating || series.review) && (
+              <div className="space-y-2 rounded-xl border border-slate-800/80 bg-slate-950/60 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-slate-300">Note &amp; Avis</span>
                   <div className="flex items-center gap-1">
@@ -630,7 +600,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                       value={reviewText}
                       onChange={(e) => setReviewText(e.target.value)}
                       placeholder="Ton avis sur la série (coup de cœur, style...)"
-                      className="flex-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                      className="flex-1 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
                     />
                     <button
                       type="submit"
@@ -645,11 +615,41 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                   )
                 )}
               </div>
+            )}
 
-              {canEdit && (
-                <>
-                  <div className="flex items-center justify-between rounded-xl border border-slate-800/80 bg-slate-950/60 px-3.5 py-2.5">
-                    <span className="text-xs font-medium text-slate-300">Tomes parus en VF</span>
+            {canEdit && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="flex items-center justify-between rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-2">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+                      <BookMarked className="h-3.5 w-3.5 text-indigo-400" />
+                      <span>Lu jusqu&apos;au</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label="Diminuer le dernier tome lu"
+                        onClick={() => handleUpdateLastRead(series.lastReadVolume - 1)}
+                        className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 transition-colors cursor-pointer"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="min-w-10 text-center font-mono text-sm font-bold text-white">
+                        T.{series.lastReadVolume}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Augmenter le dernier tome lu"
+                        onClick={() => handleUpdateLastRead(series.lastReadVolume + 1)}
+                        className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 transition-colors cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-2">
+                    <span className="text-xs font-medium text-slate-300">Parus en VF</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -672,37 +672,37 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                       </button>
                     </div>
                   </div>
+                </div>
 
-                  <form
-                    onSubmit={handleBatchOwned}
-                    className="flex items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-950/60 p-2.5"
+                <form
+                  onSubmit={handleBatchOwned}
+                  className="flex items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-950/60 p-2.5"
+                >
+                  <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span className="text-xs text-slate-300 shrink-0">J&apos;ai du T.1 au</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={batchUpTo}
+                    onChange={(e) => setBatchUpTo(e.target.value)}
+                    aria-label="Numéro du dernier tome possédé"
+                    placeholder="ex: 12"
+                    className="w-20 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="ml-auto flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
-                    <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" />
-                    <span className="text-xs text-slate-300 shrink-0">J&apos;ai du T.1 au</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={500}
-                      value={batchUpTo}
-                      onChange={(e) => setBatchUpTo(e.target.value)}
-                      aria-label="Numéro du dernier tome possédé"
-                      placeholder="ex: 12"
-                      className="w-20 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-sm text-white focus:border-emerald-500 focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      className="ml-auto flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      <span>Valider</span>
-                    </button>
-                  </form>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Valider</span>
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="flex gap-2 overflow-x-auto no-scrollbar border-b border-slate-800 pb-2">
         <button
