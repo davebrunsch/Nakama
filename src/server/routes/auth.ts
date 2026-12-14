@@ -12,7 +12,7 @@ const loginSchema = z.object({
 });
 
 const setupSchema = z.object({
-  username: z.string().trim().min(2).max(64).regex(/^[a-zA-Z0-9_.-]+$/),
+  username: z.string().trim().min(2).max(64).regex(/^[\p{L}0-9_.-]+$/u),
   displayName: z.string().trim().min(1).max(120),
   password: z.string().min(8).max(128),
   avatarColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),

@@ -7,9 +7,14 @@ import { getDb } from '../db';
 import { users } from '../db/schema';
 
 const createUserSchema = z.object({
-  username: z.string().trim().min(2).max(64).regex(/^[a-zA-Z0-9_.-]+$/),
+  username: z
+    .string()
+    .trim()
+    .min(2, 'Identifiant trop court (2 car. min)')
+    .max(64)
+    .regex(/^[\p{L}0-9_.-]+$/u, "L'identifiant ne peut contenir que des lettres, chiffres, _, . ou -"),
   displayName: z.string().trim().min(1).max(120),
-  password: z.string().min(6).max(128),
+  password: z.string().min(6, 'Mot de passe trop court (6 car. min)').max(128),
   role: z.enum(['PARENT', 'CHILD']),
   avatarColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
 });
@@ -43,7 +48,8 @@ userRoutes.post('/', requireParent, async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = createUserSchema.safeParse(body);
   if (!parsed.success) {
-    return c.json({ error: 'Données invalides', details: parsed.error.flatten() }, 400);
+    const firstErr = parsed.error.issues[0]?.message ?? 'Données invalides';
+    return c.json({ error: firstErr, details: parsed.error.flatten() }, 400);
   }
 
   const normalizedUsername = parsed.data.username.toLowerCase();
