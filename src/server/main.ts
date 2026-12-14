@@ -9,6 +9,8 @@ import { checkDbConnection } from './db';
 import { authRoutes } from './routes/auth';
 import { catalogRoutes } from './routes/catalog';
 import { libraryRoutes } from './routes/library';
+import { loanRoutes } from './routes/loans';
+import { scannerRoutes } from './routes/scanner';
 import { userRoutes } from './routes/users';
 
 const app = new Hono();
@@ -30,6 +32,8 @@ app.route('/api/auth', authRoutes);
 app.route('/api/users', userRoutes);
 app.route('/api/catalog', catalogRoutes);
 app.route('/api/library', libraryRoutes);
+app.route('/api/loans', loanRoutes);
+app.route('/api/scanner', scannerRoutes);
 
 app.use('/*', serveStatic({ root: './dist/client' }));
 

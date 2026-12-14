@@ -10,7 +10,9 @@ import {
 import type { SafeUser, TabId } from '../types';
 import { AdminView } from './AdminView';
 import { LibraryView } from './LibraryView';
+import { LoansView } from './LoansView';
 import { NakamaLogo } from './NakamaLogo';
+import { ScannerView } from './ScannerView';
 
 interface MobileShellProps {
   user: SafeUser;
@@ -68,23 +70,9 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
       <main className="mx-auto max-w-2xl p-4">
         {activeTab === 'library' && <LibraryView currentUser={user} />}
 
-        {activeTab === 'scanner' && (
-          <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-            <h2 className="text-base font-semibold text-white">Scanner ISBN-13</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Phase 3 : mode Magasin (&quot;Est-ce qu&apos;on l&apos;a ?&quot;) et mode Maison (ajout en rafale).
-            </p>
-          </section>
-        )}
+        {activeTab === 'scanner' && <ScannerView currentUser={user} />}
 
-        {activeTab === 'loans' && (
-          <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-            <h2 className="text-base font-semibold text-white">Mes Prêts</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Phase 3 : suivi des tomes prêtés à la fratrie ou aux copains avec alerte &gt; 30 jours.
-            </p>
-          </section>
-        )}
+        {activeTab === 'loans' && <LoansView />}
 
         {activeTab === 'shopping' && user.role === 'PARENT' && (
           <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
