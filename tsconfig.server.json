@@ -10,5 +10,6 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["src/server"]
+  "include": ["src/server"],
+  "exclude": ["src/server/__tests__"]
 }

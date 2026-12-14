@@ -5,6 +5,7 @@ import { requireAuth, type AuthEnv } from '../auth/session';
 import { getDb } from '../db';
 import { childSeries, seriesCatalog, users, volumes } from '../db/schema';
 import { normalizeIsbn13, resolveIsbn13 } from '../services/isbn';
+import { findCoveringVolume } from '../utils/validation';
 
 export const scannerRoutes = new Hono<AuthEnv>();
 
@@ -45,11 +46,14 @@ scannerRoutes.get('/lookup', async (c) => {
     .select({
       childSeriesId: childSeries.id,
       childId: childSeries.childId,
+      seriesCatalogId: childSeries.seriesCatalogId,
       childDisplayName: users.displayName,
       childAvatarColor: users.avatarColor,
       trackedEdition: childSeries.trackedEdition,
       totalVolumesEditionFr: childSeries.totalVolumesEditionFr,
       lastReadVolume: childSeries.lastReadVolume,
+      location: childSeries.location,
+      customTitleFr: childSeries.customTitleFr,
       titleFr: seriesCatalog.titleFr,
       titleOriginal: seriesCatalog.titleOriginal,
     })
@@ -76,7 +80,8 @@ scannerRoutes.get('/lookup', async (c) => {
   const matchedSeries = allSeries.filter((s) => {
     if (isbnMatchedSeriesIds.has(s.childSeriesId)) return true;
     if (!detectedNorm) return false;
-    const frNorm = normalizeTitleForMatch(s.titleFr);
+    const effectiveTitle = s.customTitleFr || s.titleFr;
+    const frNorm = normalizeTitleForMatch(effectiveTitle);
     const origNorm = s.titleOriginal ? normalizeTitleForMatch(s.titleOriginal) : '';
     return (
       (frNorm && (detectedNorm.includes(frNorm) || frNorm.includes(detectedNorm))) ||
@@ -92,16 +97,34 @@ scannerRoutes.get('/lookup', async (c) => {
 
   const targetVol = metadata.detectedVolumeNumber ?? isbnMatches[0]?.volumeNumber ?? null;
 
+  // Build sibling ownership map by seriesCatalogId for duplicate detection
+  const ownedByCatalog = new Map<
+    number,
+    Array<{ childId: number; childDisplayName: string; location: string }>
+  >();
+  if (targetVol !== null) {
+    for (const s of matchedSeries) {
+      const sVols = seriesVolumes.filter((v) => v.childSeriesId === s.childSeriesId && v.category === 'MAIN');
+      const found = findCoveringVolume(sVols, targetVol);
+      if (found && (found.status === 'OWNED' || found.status === 'LOANED')) {
+        const list = ownedByCatalog.get(s.seriesCatalogId) ?? [];
+        list.push({
+          childId: s.childId,
+          childDisplayName: s.childDisplayName,
+          location: s.location,
+        });
+        ownedByCatalog.set(s.seriesCatalogId, list);
+      }
+    }
+  }
+
   const matches = matchedSeries.map((s) => {
     const sVols = seriesVolumes.filter((v) => v.childSeriesId === s.childSeriesId && v.category === 'MAIN');
     let volStatus: 'OWNED' | 'MISSING' | 'LOANED' = 'MISSING';
     let secretBoughtWarning = false;
 
     if (targetVol !== null) {
-      const found = sVols.find((v) => {
-        const end = v.volumeNumberEnd && v.volumeNumberEnd >= v.volumeNumber ? v.volumeNumberEnd : v.volumeNumber;
-        return targetVol >= v.volumeNumber && targetVol <= end;
-      });
+      const found = findCoveringVolume(sVols, targetVol);
       if (found) {
         volStatus = found.status;
         if (user.role === 'PARENT' && found.secretGiftStatus === 'BOUGHT_SECRET') {
@@ -110,16 +133,21 @@ scannerRoutes.get('/lookup', async (c) => {
       }
     }
 
+    const siblingOwnedBy = (ownedByCatalog.get(s.seriesCatalogId) ?? [])
+      .filter((o) => o.childId !== s.childId)
+      .map(({ childDisplayName, location }) => ({ childDisplayName, location }));
+
     return {
       childSeriesId: s.childSeriesId,
       childId: s.childId,
       childDisplayName: s.childDisplayName,
       childAvatarColor: s.childAvatarColor,
-      seriesTitle: s.titleFr,
+      seriesTitle: s.customTitleFr || s.titleFr,
       trackedEdition: s.trackedEdition,
       lastReadVolume: s.lastReadVolume,
       targetVolume: targetVol,
       volumeStatus: volStatus,
+      siblingOwnedBy,
       ...(user.role === 'PARENT' ? { secretBoughtWarning } : {}),
     };
   });
@@ -150,28 +178,23 @@ scannerRoutes.post('/burst-add', async (c) => {
   }
 
   const cleanIsbn = parsed.data.isbn13 ? normalizeIsbn13(parsed.data.isbn13) : null;
-  const existing = await db
+  const mainVols = await db
     .select()
     .from(volumes)
-    .where(
-      and(
-        eq(volumes.childSeriesId, parsed.data.childSeriesId),
-        eq(volumes.category, 'MAIN'),
-        eq(volumes.volumeNumber, parsed.data.volumeNumber),
-      ),
-    )
-    .limit(1);
+    .where(and(eq(volumes.childSeriesId, parsed.data.childSeriesId), eq(volumes.category, 'MAIN')));
 
-  if (existing[0]) {
+  const covering = findCoveringVolume(mainVols, parsed.data.volumeNumber);
+
+  if (covering) {
     await db
       .update(volumes)
       .set({
-        status: existing[0].status === 'LOANED' ? 'LOANED' : 'OWNED',
+        status: covering.status === 'LOANED' ? 'LOANED' : 'OWNED',
         ...(cleanIsbn ? { isbn13: cleanIsbn } : {}),
         ...(parsed.data.editionVariant ? { editionVariant: parsed.data.editionVariant } : {}),
       })
-      .where(eq(volumes.id, existing[0].id));
-    return c.json({ ok: true, alreadyExisted: existing[0].status === 'OWNED' });
+      .where(eq(volumes.id, covering.id));
+    return c.json({ ok: true, alreadyExisted: covering.status === 'OWNED' });
   }
 
   const defaultVariant =

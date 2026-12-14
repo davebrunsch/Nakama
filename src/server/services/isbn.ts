@@ -1,3 +1,7 @@
+import { eq } from 'drizzle-orm';
+import { getDb } from '../db';
+import { isbnCache } from '../db/schema';
+
 export interface IsbnMetadata {
   isbn13: string;
   title: string | null;
@@ -6,7 +10,7 @@ export interface IsbnMetadata {
   detectedSeriesTitle: string | null;
   detectedVolumeNumber: number | null;
   detectedVariant: 'CLASSIC' | 'COLLECTOR' | 'PERFECT' | 'DOUBLE';
-  source: 'google_books' | 'open_library' | 'bnf' | 'unknown';
+  source: 'google_books' | 'open_library' | 'bnf' | 'cache' | 'unknown';
 }
 
 export function normalizeIsbn13(raw: string): string | null {
@@ -17,7 +21,7 @@ export function normalizeIsbn13(raw: string): string | null {
   return null;
 }
 
-function parseTitleInfo(rawTitle: string): {
+export function parseTitleInfo(rawTitle: string): {
   seriesTitle: string;
   volumeNumber: number | null;
   variant: 'CLASSIC' | 'COLLECTOR' | 'PERFECT' | 'DOUBLE';
@@ -168,14 +172,80 @@ export async function resolveIsbn13(rawIsbn: string): Promise<IsbnMetadata | nul
   const isbn13 = normalizeIsbn13(rawIsbn);
   if (!isbn13) return null;
 
-  const fromGoogle = await fetchGoogleBooks(isbn13);
-  if (fromGoogle) return fromGoogle;
+  const db = getDb();
+  if (db) {
+    try {
+      const cached = await db
+        .select()
+        .from(isbnCache)
+        .where(eq(isbnCache.isbn13, isbn13))
+        .limit(1);
+      if (cached[0] && cached[0].title) {
+        return {
+          isbn13,
+          title: cached[0].title,
+          publisher: cached[0].publisher,
+          coverUrl: cached[0].coverUrl,
+          detectedSeriesTitle: cached[0].detectedSeriesTitle,
+          detectedVolumeNumber: cached[0].detectedVolumeNumber,
+          detectedVariant: cached[0].detectedVariant,
+          source: 'cache',
+        };
+      }
+    } catch {
+      // Cache read failure shouldn't block lookup
+    }
+  }
 
-  const fromOl = await fetchOpenLibrary(isbn13);
-  if (fromOl) return fromOl;
+  const [googleRes, olRes, bnfRes] = await Promise.allSettled([
+    fetchGoogleBooks(isbn13),
+    fetchOpenLibrary(isbn13),
+    fetchBnf(isbn13),
+  ]);
 
-  const fromBnf = await fetchBnf(isbn13);
-  if (fromBnf) return fromBnf;
+  const candidates = [
+    googleRes.status === 'fulfilled' ? googleRes.value : null,
+    olRes.status === 'fulfilled' ? olRes.value : null,
+    bnfRes.status === 'fulfilled' ? bnfRes.value : null,
+  ].filter((c): c is IsbnMetadata => c !== null);
+
+  const best = candidates[0];
+  if (best) {
+    // Enrich coverUrl from OpenLibrary if Google/BnF didn't have one
+    if (!best.coverUrl) {
+      const withCover = candidates.find((c) => Boolean(c.coverUrl));
+      if (withCover) best.coverUrl = withCover.coverUrl;
+    }
+
+    if (db) {
+      await db
+        .insert(isbnCache)
+        .values({
+          isbn13,
+          title: best.title?.slice(0, 255) ?? null,
+          publisher: best.publisher?.slice(0, 120) ?? null,
+          coverUrl: best.coverUrl?.slice(0, 512) ?? null,
+          detectedSeriesTitle: best.detectedSeriesTitle?.slice(0, 255) ?? null,
+          detectedVolumeNumber: best.detectedVolumeNumber,
+          detectedVariant: best.detectedVariant,
+          source: best.source,
+        })
+        .onDuplicateKeyUpdate({
+          set: {
+            title: best.title?.slice(0, 255) ?? null,
+            publisher: best.publisher?.slice(0, 120) ?? null,
+            coverUrl: best.coverUrl?.slice(0, 512) ?? null,
+            detectedSeriesTitle: best.detectedSeriesTitle?.slice(0, 255) ?? null,
+            detectedVolumeNumber: best.detectedVolumeNumber,
+            detectedVariant: best.detectedVariant,
+            source: best.source,
+          },
+        })
+        .catch(() => {});
+    }
+
+    return best;
+  }
 
   return {
     isbn13,

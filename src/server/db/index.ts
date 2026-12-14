@@ -26,6 +26,11 @@ export function getDb(): DbClient | null {
   return dbInstance;
 }
 
+export function getPool(): mysql.Pool | null {
+  getDb();
+  return pool;
+}
+
 export async function checkDbConnection(): Promise<boolean> {
   const db = getDb();
   if (!db || !pool) return false;

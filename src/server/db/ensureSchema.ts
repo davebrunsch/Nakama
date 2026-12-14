@@ -1,4 +1,5 @@
 import mysql from 'mysql2/promise';
+import { getPool } from './index';
 
 export async function ensurePhase5Schema(): Promise<void> {
   const databaseUrl = process.env.DATABASE_URL;
@@ -45,5 +46,88 @@ export async function ensurePhase5Schema(): Promise<void> {
     if (conn) {
       await conn.end().catch(() => {});
     }
+  }
+}
+
+async function columnExists(
+  pool: mysql.Pool,
+  tableName: string,
+  columnName: string,
+): Promise<boolean> {
+  const [rows] = await pool.query<mysql.RowDataPacket[]>(
+    `SELECT 1 FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?
+     LIMIT 1`,
+    [tableName, columnName],
+  );
+  return rows.length > 0;
+}
+
+async function indexExists(
+  pool: mysql.Pool,
+  tableName: string,
+  indexName: string,
+): Promise<boolean> {
+  const [rows] = await pool.query<mysql.RowDataPacket[]>(
+    `SELECT 1 FROM information_schema.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?
+     LIMIT 1`,
+    [tableName, indexName],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Safely and idempotently adds new columns, indexes, and tables without
+ * touching or truncating existing data (avoids drizzle-kit MariaDB int(11) issues).
+ */
+export async function ensureSchema(): Promise<void> {
+  const pool = getPool();
+  if (!pool) return;
+
+  try {
+    if (!(await columnExists(pool, 'child_series', 'custom_title_fr'))) {
+      await pool.query(
+        `ALTER TABLE child_series ADD COLUMN custom_title_fr VARCHAR(255) NULL AFTER series_catalog_id`,
+      );
+    }
+    if (!(await columnExists(pool, 'child_series', 'rating'))) {
+      await pool.query(`ALTER TABLE child_series ADD COLUMN rating INT NULL AFTER location`);
+    }
+    if (!(await columnExists(pool, 'child_series', 'review'))) {
+      await pool.query(`ALTER TABLE child_series ADD COLUMN review TEXT NULL AFTER rating`);
+    }
+
+    if (!(await indexExists(pool, 'volumes', 'idx_volumes_isbn13'))) {
+      await pool.query(`CREATE INDEX idx_volumes_isbn13 ON volumes (isbn13)`);
+    }
+    if (!(await indexExists(pool, 'volumes', 'idx_volumes_series_cat_num'))) {
+      await pool.query(
+        `CREATE INDEX idx_volumes_series_cat_num ON volumes (child_series_id, category, volume_number)`,
+      );
+    }
+    if (!(await indexExists(pool, 'favorite_characters', 'uniq_fav_chars_rank'))) {
+      await pool.query(
+        `CREATE UNIQUE INDEX uniq_fav_chars_rank ON favorite_characters (child_series_id, \`rank\`)`,
+      ).catch(() => {
+        // Ignore if duplicate ranks already exist in legacy data
+      });
+    }
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS isbn_cache (
+        isbn13 VARCHAR(20) NOT NULL PRIMARY KEY,
+        title VARCHAR(255) NULL,
+        publisher VARCHAR(120) NULL,
+        cover_url VARCHAR(512) NULL,
+        detected_series_title VARCHAR(255) NULL,
+        detected_volume_number INT NULL,
+        detected_variant ENUM('CLASSIC', 'COLLECTOR', 'PERFECT', 'DOUBLE') NOT NULL DEFAULT 'CLASSIC',
+        source VARCHAR(32) NOT NULL DEFAULT 'unknown',
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      )
+    `);
+  } catch (err) {
+    console.error('ensureSchema warning:', err);
   }
 }

@@ -65,7 +65,7 @@ function AuthenticatedApp() {
     );
   }
 
-  return <MobileShell user={user} onLogout={handleLogout} />;
+  return <MobileShell user={user} onUserUpdated={setUser} onLogout={handleLogout} />;
 }
 
 export function App() {

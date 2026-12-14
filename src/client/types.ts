@@ -37,6 +37,10 @@ export interface LibrarySeriesItem {
   lastReadVolume: number;
   trackingStatus: 'ACTIVE' | 'PAUSED' | 'COMPLETED';
   location: SeriesLocation;
+  rating?: number | null;
+  review?: string | null;
+  customTitleFr?: string | null;
+  catalogTitleFr?: string;
   titleFr: string;
   titleOriginal: string | null;
   synopsis?: string | null;

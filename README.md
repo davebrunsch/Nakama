@@ -1,6 +1,6 @@
 # Nakama
 
-Bibliothèque manga familiale (PWA) — React + Vite + Tailwind + Hono + SQLite.
+Bibliothèque manga familiale (PWA) — React + Vite + Tailwind + Hono + MySQL.
 
 ## Déploiement Infomaniak (`web_nakama`)
 

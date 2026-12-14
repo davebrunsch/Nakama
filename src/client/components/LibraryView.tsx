@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Home, Layers, LayoutGrid, List, Plus, Search, Sparkles } from 'lucide-react';
+import {
+  BookOpen,
+  Briefcase,
+  Check,
+  Home,
+  Layers,
+  LayoutGrid,
+  List,
+  Plus,
+  Search,
+  Sparkles,
+  Star,
+} from 'lucide-react';
 import {
   EDITION_LABELS,
   LOCATION_LABELS,
@@ -14,9 +26,15 @@ import { ToastBanner, type ToastMessage } from './Toast';
 
 interface LibraryViewProps {
   currentUser: SafeUser;
+  openSeriesId: number | null;
+  onOpenSeriesChange: (id: number | null) => void;
 }
 
-export function LibraryView({ currentUser }: LibraryViewProps) {
+export function LibraryView({
+  currentUser,
+  openSeriesId,
+  onOpenSeriesChange,
+}: LibraryViewProps) {
   const isParent = currentUser.role === 'PARENT';
   const [children, setChildren] = useState<ChildProfile[]>([]);
   const [selectedChildId, setSelectedChildId] = useState<number | 'ALL' | null>(null);
@@ -29,8 +47,10 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
-  const [openSeriesId, setOpenSeriesId] = useState<number | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const [bagMode, setBagMode] = useState(false);
+  const [bagSelectedIds, setBagSelectedIds] = useState<number[]>([]);
 
   function showToast(text: string, type: 'success' | 'error' = 'success') {
     const id = Date.now();
@@ -71,13 +91,36 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
     void loadSeries();
   }, [loadSeries]);
 
+  async function handleBatchMoveLocation(location: SeriesLocation) {
+    if (bagSelectedIds.length === 0) return;
+    const res = await fetch('/api/library/series/batch-location', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ childSeriesIds: bagSelectedIds, location }),
+    });
+    if (res.ok) {
+      showToast(`${bagSelectedIds.length} série(s) déplacée(s) → ${LOCATION_LABELS[location]} ✓`);
+      setBagSelectedIds([]);
+      setBagMode(false);
+      await loadSeries();
+    } else {
+      showToast('Erreur lors du déplacement', 'error');
+    }
+  }
+
+  function toggleBagSelection(id: number) {
+    setBagSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
   if (openSeriesId !== null) {
     return (
       <SeriesDetailView
         childSeriesId={openSeriesId}
         isParent={isParent}
         onBack={() => {
-          setOpenSeriesId(null);
+          onOpenSeriesChange(null);
           void loadSeries();
         }}
       />
@@ -220,6 +263,25 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
           />
         </div>
 
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => {
+              setBagMode((v) => !v);
+              setBagSelectedIds([]);
+            }}
+            title="Préparer le sac (déplacer plusieurs séries entre Papa et Maman)"
+            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-medium cursor-pointer ${
+              bagMode
+                ? 'border-sky-500/50 bg-sky-500/20 text-sky-300'
+                : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Briefcase className="h-4 w-4" />
+            <span className="hidden sm:inline">Sac</span>
+          </button>
+        )}
+
         <button
           onClick={() => setViewMode(viewMode === 'list' ? 'grid' : 'list')}
           title={viewMode === 'list' ? 'Vue couvertures' : 'Vue liste'}
@@ -295,50 +357,69 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
         </div>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
-          {filteredSeries.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setOpenSeriesId(item.id)}
-              className="group relative flex flex-col text-left cursor-pointer"
-            >
-              <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-900 group-hover:border-indigo-500/60 transition-colors">
-                {item.coverUrl ? (
-                  <img
-                    src={item.coverUrl}
-                    alt={item.titleFr}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                  />
-                ) : (
-                  <div className="h-full w-full flex items-center justify-center p-2 text-center text-[11px] text-slate-500">
-                    {item.titleFr}
-                  </div>
-                )}
-
-                {selectedChildId === 'ALL' && item.childDisplayName && (
-                  <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-slate-950/85 backdrop-blur px-1.5 py-0.5 text-[9px] font-semibold text-white">
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{ backgroundColor: item.childAvatarColor ?? '#10b981' }}
+          {filteredSeries.map((item) => {
+            const isBagSelected = bagSelectedIds.includes(item.id);
+            return (
+              <button
+                key={item.id}
+                onClick={() =>
+                  bagMode ? toggleBagSelection(item.id) : onOpenSeriesChange(item.id)
+                }
+                className={`group relative flex flex-col text-left cursor-pointer ${
+                  isBagSelected ? 'ring-2 ring-sky-400 rounded-xl p-0.5' : ''
+                }`}
+              >
+                <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-900 group-hover:border-indigo-500/60 transition-colors">
+                  {item.coverUrl ? (
+                    <img
+                      src={item.coverUrl}
+                      alt={item.titleFr}
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
-                    {item.childDisplayName}
-                  </span>
-                )}
+                  ) : (
+                    <div className="h-full w-full flex items-center justify-center p-2 text-center text-[11px] text-slate-500">
+                      {item.titleFr}
+                    </div>
+                  )}
 
-                {item.nextToBuy && (
-                  <span className="absolute bottom-1.5 right-1.5 rounded-md bg-emerald-600/95 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
-                    T.{item.nextToBuy}
-                  </span>
-                )}
-              </div>
-              <span className="mt-1.5 text-[11px] font-medium text-slate-200 line-clamp-1">
-                {item.titleFr}
-              </span>
-              <span className="text-[10px] text-slate-500">
-                {item.ownedCount}
-                {item.totalVolumesEditionFr > 0 ? `/${item.totalVolumesEditionFr}` : ''} tomes
-              </span>
-            </button>
-          ))}
+                  {bagMode && (
+                    <span
+                      className={`absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full border ${
+                        isBagSelected
+                          ? 'bg-sky-500 border-sky-400 text-white'
+                          : 'bg-slate-950/75 border-slate-600 text-transparent'
+                      }`}
+                    >
+                      <Check className="h-3 w-3" />
+                    </span>
+                  )}
+
+                  {selectedChildId === 'ALL' && item.childDisplayName && (
+                    <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-slate-950/85 backdrop-blur px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: item.childAvatarColor ?? '#10b981' }}
+                      />
+                      {item.childDisplayName}
+                    </span>
+                  )}
+
+                  {item.nextToBuy && (
+                    <span className="absolute bottom-1.5 right-1.5 rounded-md bg-emerald-600/95 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
+                      T.{item.nextToBuy}
+                    </span>
+                  )}
+                </div>
+                <span className="mt-1.5 text-[11px] font-medium text-slate-200 line-clamp-1">
+                  {item.titleFr}
+                </span>
+                <span className="text-[10px] text-slate-500">
+                  {item.ownedCount}
+                  {item.totalVolumesEditionFr > 0 ? `/${item.totalVolumesEditionFr}` : ''} tomes
+                </span>
+              </button>
+            );
+          })}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -349,12 +430,19 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
               denom > 0 ? Math.min(ownedPct, Math.round((item.lastReadVolume / denom) * 100)) : 0;
             const isComplete =
               item.totalVolumesEditionFr > 0 && item.ownedCount >= item.totalVolumesEditionFr;
+            const isBagSelected = bagSelectedIds.includes(item.id);
 
             return (
               <button
                 key={item.id}
-                onClick={() => setOpenSeriesId(item.id)}
-                className="flex gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-3 text-left hover:border-indigo-500/50 transition-colors cursor-pointer"
+                onClick={() =>
+                  bagMode ? toggleBagSelection(item.id) : onOpenSeriesChange(item.id)
+                }
+                className={`flex gap-3 rounded-2xl border p-3 text-left transition-colors cursor-pointer ${
+                  isBagSelected
+                    ? 'border-sky-400 bg-sky-500/10'
+                    : 'border-slate-800 bg-slate-900/80 hover:border-indigo-500/50'
+                }`}
               >
                 {item.coverUrl ? (
                   <img
@@ -370,14 +458,27 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="font-semibold text-sm text-white truncate">{item.titleFr}</h3>
-                      {selectedChildId === 'ALL' && item.childDisplayName && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-200 shrink-0">
-                          <span
-                            className="h-1.5 w-1.5 rounded-full"
-                            style={{ backgroundColor: item.childAvatarColor ?? '#10b981' }}
-                          />
-                          {item.childDisplayName}
+                      {bagMode ? (
+                        <span
+                          className={`flex h-5 w-5 items-center justify-center rounded-full border shrink-0 ${
+                            isBagSelected
+                              ? 'bg-sky-500 border-sky-400 text-white'
+                              : 'border-slate-600 text-transparent'
+                          }`}
+                        >
+                          <Check className="h-3 w-3" />
                         </span>
+                      ) : (
+                        selectedChildId === 'ALL' &&
+                        item.childDisplayName && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-200 shrink-0">
+                            <span
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ backgroundColor: item.childAvatarColor ?? '#10b981' }}
+                            />
+                            {item.childDisplayName}
+                          </span>
+                        )
                       )}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -388,6 +489,12 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
                         <Home className="h-2.5 w-2.5" />
                         {LOCATION_LABELS[item.location]}
                       </span>
+                      {item.rating && (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                          <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" />
+                          {item.rating}
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -436,7 +543,29 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
         </div>
       )}
 
-      {canEdit && activeChild && (
+      {bagMode && (
+        <div className="fixed bottom-20 inset-x-4 z-30 mx-auto max-w-xl rounded-2xl border border-sky-500/40 bg-slate-900/95 backdrop-blur p-3 shadow-2xl flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-sky-200">
+            {bagSelectedIds.length} série{bagSelectedIds.length > 1 ? 's' : ''} sélectionnée
+            {bagSelectedIds.length > 1 ? 's' : ''}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {(['PAPA', 'MAMAN', 'SHARED'] as const).map((loc) => (
+              <button
+                key={loc}
+                type="button"
+                disabled={bagSelectedIds.length === 0}
+                onClick={() => void handleBatchMoveLocation(loc)}
+                className="rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-40 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+              >
+                → {LOCATION_LABELS[loc]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {canEdit && activeChild && !bagMode && (
         <button
           onClick={() => setShowAddModal(true)}
           aria-label="Ajouter une série"

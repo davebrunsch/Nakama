@@ -78,7 +78,8 @@ loanRoutes.get('/', async (c) => {
     };
   });
 
-  return c.json({ loans: items });
+  const overdueCount = items.filter((i) => i.isOverdue).length;
+  return c.json({ loans: items, overdueCount });
 });
 
 loanRoutes.post('/volumes/:volumeId/loan', async (c) => {
@@ -107,6 +108,10 @@ loanRoutes.post('/volumes/:volumeId/loan', async (c) => {
   const parsed = loanSchema.safeParse(body);
   if (!parsed.success) {
     return c.json({ error: parsed.error.issues[0]?.message ?? 'Données invalides' }, 400);
+  }
+
+  if (parsed.data.loanedToUserId && parsed.data.loanedToUserId === rows[0].childId) {
+    return c.json({ error: 'Impossible de prêter un tome à son propre propriétaire' }, 400);
   }
 
   await db

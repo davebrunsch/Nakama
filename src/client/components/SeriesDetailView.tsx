@@ -65,6 +65,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
   const [siblings, setSiblings] = useState<ChildProfile[]>([]);
   const [friendLoanName, setFriendLoanName] = useState('');
   const [characters, setCharacters] = useState<CharacterItem[]>([]);
+  const [reviewText, setReviewText] = useState('');
 
   function showToast(text: string, type: 'success' | 'error' = 'success') {
     const id = Date.now();
@@ -89,6 +90,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
         };
         setCanEdit(data.canEdit);
         setSeries(data.series);
+        setReviewText(data.series.review ?? '');
         setVolumes(data.volumes);
       }
       if (childrenRes.ok) {
@@ -279,6 +281,35 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
     });
     if (res.ok) {
       showToast(`Maison : ${LOCATION_LABELS[nextLoc]}`);
+    }
+  }
+
+  async function handleUpdateRating(stars: number) {
+    if (!series || !canEdit) return;
+    const nextRating = series.rating === stars ? null : stars;
+    setSeries({ ...series, rating: nextRating });
+    const res = await fetch(`/api/library/series/${childSeriesId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rating: nextRating }),
+    });
+    if (res.ok) {
+      showToast(nextRating ? `Note : ${nextRating}/5 ★` : 'Note retirée');
+    }
+  }
+
+  async function handleSaveReview(e: FormEvent) {
+    e.preventDefault();
+    if (!series || !canEdit) return;
+    const clean = reviewText.trim() || null;
+    const res = await fetch(`/api/library/series/${childSeriesId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ review: clean }),
+    });
+    if (res.ok) {
+      setSeries({ ...series, review: clean });
+      showToast('Avis enregistré ✓');
     }
   }
 
@@ -475,6 +506,55 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
           ))}
         </div>
       </div>
+
+      {(canEdit || series.rating || series.review) && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-300">Note &amp; Avis</span>
+            <div className="flex items-center gap-1">
+              {[1, 2, 3, 4, 5].map((n) => {
+                const filled = (series.rating ?? 0) >= n;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => void handleUpdateRating(n)}
+                    className={`p-0.5 ${canEdit ? 'cursor-pointer hover:scale-110 transition-transform' : 'cursor-default'}`}
+                    title={`${n}/5`}
+                  >
+                    <Star
+                      className={`h-4 w-4 ${
+                        filled ? 'fill-amber-400 text-amber-400' : 'text-slate-600'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {canEdit ? (
+            <form onSubmit={handleSaveReview} className="flex gap-2">
+              <input
+                type="text"
+                value={reviewText}
+                onChange={(e) => setReviewText(e.target.value)}
+                placeholder="Ton avis sur la série (coup de cœur, style...)"
+                className="flex-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 cursor-pointer"
+              >
+                OK
+              </button>
+            </form>
+          ) : (
+            series.review && <p className="text-xs text-slate-300 italic">« {series.review} »</p>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3">

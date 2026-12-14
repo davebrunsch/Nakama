@@ -8,6 +8,16 @@ interface RateEntry {
 const attempts = new Map<string, RateEntry>();
 const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_ATTEMPTS = 10;
+const PRUNE_THRESHOLD = 500;
+
+function pruneExpiredEntries(now: number): void {
+  if (attempts.size < PRUNE_THRESHOLD) return;
+  for (const [k, v] of attempts.entries()) {
+    if (now >= v.resetAt) {
+      attempts.delete(k);
+    }
+  }
+}
 
 export function getClientIp(c: Context): string {
   const forwarded = c.req.header('x-forwarded-for');
@@ -20,6 +30,7 @@ export function getClientIp(c: Context): string {
 
 export function checkLoginRateLimit(key: string): { allowed: boolean; retryAfterSec?: number } {
   const now = Date.now();
+  pruneExpiredEntries(now);
   const entry = attempts.get(key);
   if (!entry) return { allowed: true };
 
@@ -40,6 +51,7 @@ export function checkLoginRateLimit(key: string): { allowed: boolean; retryAfter
 
 export function recordLoginFailure(key: string): void {
   const now = Date.now();
+  pruneExpiredEntries(now);
   const entry = attempts.get(key);
   if (!entry || now >= entry.resetAt) {
     attempts.set(key, { count: 1, resetAt: now + WINDOW_MS });

@@ -5,6 +5,8 @@ import {
   Camera,
   CameraOff,
   CheckCircle2,
+  Gift,
+  Heart,
   Loader2,
   PackagePlus,
   Search,
@@ -13,9 +15,11 @@ import {
 } from 'lucide-react';
 import {
   EDITION_LABELS,
+  LOCATION_LABELS,
   type ChildProfile,
   type LibrarySeriesItem,
   type SafeUser,
+  type SeriesLocation,
 } from '../types';
 import { ToastBanner, type ToastMessage } from './Toast';
 
@@ -40,6 +44,7 @@ interface LookupMatch {
   lastReadVolume: number;
   targetVolume: number | null;
   volumeStatus: 'OWNED' | 'MISSING' | 'LOANED';
+  siblingOwnedBy?: Array<{ childDisplayName: string; location: SeriesLocation }>;
   secretBoughtWarning?: boolean;
 }
 
@@ -267,6 +272,40 @@ export function ScannerView({ currentUser }: ScannerViewProps) {
     }
   }
 
+  async function handleQuickSecretFromShop(match: LookupMatch) {
+    if (match.targetVolume === null) return;
+    const res = await fetch('/api/gifts/volumes/secret', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        childSeriesId: match.childSeriesId,
+        volumeNumber: match.targetVolume,
+        action: 'BUY_SECRET',
+      }),
+    });
+    if (res.ok && lookupResult) {
+      showToast(`T.${match.targetVolume} marqué cadeau secret pour ${match.childDisplayName} 🎁`);
+      await handleIsbn(lookupResult.metadata.isbn13);
+    }
+  }
+
+  async function handleQuickWishlistFromShop(match: LookupMatch) {
+    if (match.targetVolume === null) return;
+    const res = await fetch('/api/gifts/wishlist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        childId: match.childId,
+        title: `${match.seriesTitle} — Tome ${match.targetVolume}`,
+        imageUrl: lookupResult?.metadata.coverUrl ?? null,
+        childNotes: `Scanné en magasin (ISBN ${lookupResult?.metadata.isbn13 ?? ''})`,
+      }),
+    });
+    if (res.ok) {
+      showToast(`T.${match.targetVolume} ajouté à tes envies ♥`);
+    }
+  }
+
   return (
     <section className="space-y-4 pb-8">
       <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-800 bg-slate-900 p-1">
@@ -444,7 +483,7 @@ export function ScannerView({ currentUser }: ScannerViewProps) {
                       </span>
                     </div>
 
-                    <div className="mt-1 text-xs">
+                    <div className="mt-1 text-xs space-y-1">
                       {m.secretBoughtWarning ? (
                         <span className="inline-flex items-center gap-1 font-semibold text-purple-300">
                           <AlertTriangle className="h-3.5 w-3.5" />
@@ -460,18 +499,53 @@ export function ScannerView({ currentUser }: ScannerViewProps) {
                       ) : (
                         <span className="text-slate-400">Déjà possédé</span>
                       )}
+
+                      {m.siblingOwnedBy && m.siblingOwnedBy.length > 0 && (
+                        <div className="text-[11px] text-amber-300">
+                          ⚠ Déjà chez{' '}
+                          {m.siblingOwnedBy
+                            .map((s) => `${s.childDisplayName} (${LOCATION_LABELS[s.location]})`)
+                            .join(', ')}
+                        </div>
+                      )}
                     </div>
                   </div>
 
                   {mode === 'shop' && m.volumeStatus === 'MISSING' && m.targetVolume !== null && (
-                    <button
-                      type="button"
-                      onClick={() => handleQuickAddFromShop(m)}
-                      className="flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-white shrink-0 cursor-pointer"
-                    >
-                      <PackagePlus className="h-3.5 w-3.5" />
-                      <span>Prendre</span>
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleQuickAddFromShop(m)}
+                        className="flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                      >
+                        <PackagePlus className="h-3.5 w-3.5" />
+                        <span>Prendre</span>
+                      </button>
+
+                      {currentUser.role === 'PARENT' && !m.secretBoughtWarning && (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickSecretFromShop(m)}
+                          title="Acheter en secret"
+                          className="flex items-center gap-1 rounded-lg bg-purple-600 hover:bg-purple-500 px-2.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                        >
+                          <Gift className="h-3.5 w-3.5" />
+                          <span>Secret</span>
+                        </button>
+                      )}
+
+                      {currentUser.role === 'CHILD' && (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickWishlistFromShop(m)}
+                          title="Ajouter à mes envies"
+                          className="flex items-center gap-1 rounded-lg bg-pink-600 hover:bg-pink-500 px-2.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                        >
+                          <Heart className="h-3.5 w-3.5" />
+                          <span>Envie</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               ))}

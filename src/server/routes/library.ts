@@ -11,6 +11,11 @@ import {
   volumes,
 } from '../db/schema';
 import { getAniListMangaById } from '../services/anilist';
+import {
+  computeCollectionStats,
+  findCoveringVolume,
+  safeHttpUrlSchema,
+} from '../utils/validation';
 
 export const libraryRoutes = new Hono<AuthEnv>();
 
@@ -22,7 +27,7 @@ const addSeriesSchema = z.object({
   titleFr: z.string().trim().min(1).max(255).optional(),
   titleOriginal: z.string().trim().max(255).nullable().optional(),
   synopsis: z.string().nullable().optional(),
-  coverUrl: z.string().trim().max(512).nullable().optional(),
+  coverUrl: safeHttpUrlSchema,
   statusFr: z.enum(['ONGOING', 'FINISHED']).optional(),
   publisherFr: z.string().trim().max(120).nullable().optional(),
   trackedEdition: z.enum(['CLASSIC', 'PERFECT', 'DOUBLE', 'COLOSSAL']).default('CLASSIC'),
@@ -32,11 +37,19 @@ const addSeriesSchema = z.object({
 });
 
 const updateSeriesSchema = z.object({
+  customTitleFr: z.string().trim().max(255).nullable().optional(),
   trackedEdition: z.enum(['CLASSIC', 'PERFECT', 'DOUBLE', 'COLOSSAL']).optional(),
   totalVolumesEditionFr: z.number().int().min(0).max(500).optional(),
   lastReadVolume: z.number().int().min(0).max(500).optional(),
   trackingStatus: z.enum(['ACTIVE', 'PAUSED', 'COMPLETED']).optional(),
   location: z.enum(['PAPA', 'MAMAN', 'SHARED']).optional(),
+  rating: z.number().int().min(1).max(5).nullable().optional(),
+  review: z.string().trim().max(2000).nullable().optional(),
+});
+
+const batchLocationSchema = z.object({
+  childSeriesIds: z.array(z.number().int().positive()).min(1).max(200),
+  location: z.enum(['PAPA', 'MAMAN', 'SHARED']),
 });
 
 const batchOwnedSchema = z.object({
@@ -66,40 +79,6 @@ const updateVolumeSchema = z.object({
   customTitle: z.string().trim().max(255).nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
 });
-
-function computeCollectionStats(
-  seriesVolumes: Array<typeof volumes.$inferSelect>,
-  totalVolumesEditionFr: number,
-) {
-  const covered = new Set<number>();
-  let maxOwned = 0;
-
-  for (const v of seriesVolumes) {
-    if (v.category !== 'MAIN') continue;
-    if (v.status === 'OWNED' || v.status === 'LOANED') {
-      const end = v.volumeNumberEnd && v.volumeNumberEnd >= v.volumeNumber ? v.volumeNumberEnd : v.volumeNumber;
-      for (let n = v.volumeNumber; n <= end; n++) {
-        covered.add(n);
-        if (n > maxOwned) maxOwned = n;
-      }
-    }
-  }
-
-  const upperBound = totalVolumesEditionFr > 0 ? totalVolumesEditionFr : maxOwned + 1;
-  let nextToBuy: number | null = null;
-  for (let n = 1; n <= upperBound; n++) {
-    if (!covered.has(n)) {
-      nextToBuy = n;
-      break;
-    }
-  }
-
-  return {
-    ownedCount: covered.size,
-    maxOwned,
-    nextToBuy,
-  };
-}
 
 function sanitizeVolume(v: typeof volumes.$inferSelect, isParent: boolean) {
   if (isParent) return v;
@@ -149,7 +128,10 @@ libraryRoutes.get('/all', requireParent, async (c) => {
       lastReadVolume: childSeries.lastReadVolume,
       trackingStatus: childSeries.trackingStatus,
       location: childSeries.location,
-      titleFr: seriesCatalog.titleFr,
+      rating: childSeries.rating,
+      review: childSeries.review,
+      customTitleFr: childSeries.customTitleFr,
+      catalogTitleFr: seriesCatalog.titleFr,
       titleOriginal: seriesCatalog.titleOriginal,
       coverUrl: seriesCatalog.coverUrl,
       statusFr: seriesCatalog.statusFr,
@@ -178,6 +160,7 @@ libraryRoutes.get('/all', requireParent, async (c) => {
     const stats = computeCollectionStats(sVols, s.totalVolumesEditionFr);
     return {
       ...s,
+      titleFr: s.customTitleFr || s.catalogTitleFr,
       ...stats,
       spinoffCount: sVols.filter((v) => v.category !== 'MAIN' && v.status !== 'MISSING').length,
     };
@@ -208,7 +191,10 @@ libraryRoutes.get('/:childId', async (c) => {
       lastReadVolume: childSeries.lastReadVolume,
       trackingStatus: childSeries.trackingStatus,
       location: childSeries.location,
-      titleFr: seriesCatalog.titleFr,
+      rating: childSeries.rating,
+      review: childSeries.review,
+      customTitleFr: childSeries.customTitleFr,
+      catalogTitleFr: seriesCatalog.titleFr,
       titleOriginal: seriesCatalog.titleOriginal,
       coverUrl: seriesCatalog.coverUrl,
       statusFr: seriesCatalog.statusFr,
@@ -237,6 +223,7 @@ libraryRoutes.get('/:childId', async (c) => {
     const stats = computeCollectionStats(sVols, s.totalVolumesEditionFr);
     return {
       ...s,
+      titleFr: s.customTitleFr || s.catalogTitleFr,
       ...stats,
       spinoffCount: sVols.filter((v) => v.category !== 'MAIN' && v.status !== 'MISSING').length,
     };
@@ -379,7 +366,10 @@ libraryRoutes.get('/series/:childSeriesId', async (c) => {
       lastReadVolume: childSeries.lastReadVolume,
       trackingStatus: childSeries.trackingStatus,
       location: childSeries.location,
-      titleFr: seriesCatalog.titleFr,
+      rating: childSeries.rating,
+      review: childSeries.review,
+      customTitleFr: childSeries.customTitleFr,
+      catalogTitleFr: seriesCatalog.titleFr,
       titleOriginal: seriesCatalog.titleOriginal,
       synopsis: seriesCatalog.synopsis,
       coverUrl: seriesCatalog.coverUrl,
@@ -408,9 +398,41 @@ libraryRoutes.get('/series/:childSeriesId', async (c) => {
 
   return c.json({
     canEdit,
-    series: { ...series, ...stats },
+    series: { ...series, titleFr: series.customTitleFr || series.catalogTitleFr, ...stats },
     volumes: safeVolumes,
   });
+});
+
+libraryRoutes.post('/series/batch-location', async (c) => {
+  const db = getDb();
+  if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
+
+  const user = c.get('user');
+  const body = await c.req.json().catch(() => null);
+  const parsed = batchLocationSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: 'Données invalides' }, 400);
+  }
+
+  const targetSeries = await db
+    .select({ id: childSeries.id, childId: childSeries.childId })
+    .from(childSeries)
+    .where(inArray(childSeries.id, parsed.data.childSeriesIds));
+
+  const allowedIds = targetSeries
+    .filter((s) => user.role === 'PARENT' || s.childId === user.id)
+    .map((s) => s.id);
+
+  if (allowedIds.length === 0) {
+    return c.json({ error: 'Aucune série autorisée' }, 403);
+  }
+
+  await db
+    .update(childSeries)
+    .set({ location: parsed.data.location })
+    .where(inArray(childSeries.id, allowedIds));
+
+  return c.json({ ok: true, updated: allowedIds.length });
 });
 
 libraryRoutes.patch('/series/:childSeriesId', async (c) => {
@@ -579,25 +601,20 @@ libraryRoutes.post('/series/:childSeriesId/toggle-volume', async (c) => {
   const parsed = toggleVolumeSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: 'Numéro de tome invalide' }, 400);
 
-  const existing = await db
+  const mainVols = await db
     .select()
     .from(volumes)
-    .where(
-      and(
-        eq(volumes.childSeriesId, childSeriesId),
-        eq(volumes.category, 'MAIN'),
-        eq(volumes.volumeNumber, parsed.data.volumeNumber),
-      ),
-    )
-    .limit(1);
+    .where(and(eq(volumes.childSeriesId, childSeriesId), eq(volumes.category, 'MAIN')));
 
-  if (existing[0]) {
-    if (existing[0].status === 'LOANED') {
+  const covering = findCoveringVolume(mainVols, parsed.data.volumeNumber);
+
+  if (covering) {
+    if (covering.status === 'LOANED') {
       return c.json({ error: 'Ce tome est actuellement prêté' }, 409);
     }
-    const nextStatus = existing[0].status === 'OWNED' ? 'MISSING' : 'OWNED';
-    await db.update(volumes).set({ status: nextStatus }).where(eq(volumes.id, existing[0].id));
-    return c.json({ status: nextStatus, volumeId: existing[0].id });
+    const nextStatus = covering.status === 'OWNED' ? 'MISSING' : 'OWNED';
+    await db.update(volumes).set({ status: nextStatus }).where(eq(volumes.id, covering.id));
+    return c.json({ status: nextStatus, volumeId: covering.id });
   }
 
   const editionVariant =

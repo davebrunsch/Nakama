@@ -17,7 +17,7 @@ interface LoanItem {
   canReturn: boolean;
 }
 
-export function LoansView() {
+export function LoansView({ onLoansUpdated }: { onLoansUpdated?: () => void }) {
   const [loans, setLoans] = useState<LoanItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -50,6 +50,7 @@ export function LoansView() {
     const res = await fetch(`/api/loans/volumes/${item.volumeId}/return`, { method: 'POST' });
     if (res.ok) {
       showToast(`T.${item.volumeNumber} de ${item.seriesTitle} rendu ✓`);
+      onLoansUpdated?.();
     } else {
       await loadLoans();
     }

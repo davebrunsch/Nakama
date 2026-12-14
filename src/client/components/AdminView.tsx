@@ -1,6 +1,26 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Pencil, Plus, Shield, X } from 'lucide-react';
+import { BarChart3, Download, LogOut, Pencil, Plus, Shield, Trash2, X } from 'lucide-react';
 import type { SafeUser, UserRole } from '../types';
+
+interface FamilyStats {
+  totalSeries: number;
+  totalVolumesOwned: number;
+  totalVolumesRead: number;
+  totalLoans: number;
+  overdueLoans: number;
+  completedSeries: number;
+  byLocation: { PAPA: number; MAMAN: number; SHARED: number };
+  byChild: Array<{
+    childId: number;
+    displayName: string;
+    avatarColor: string;
+    seriesCount: number;
+    volumesOwned: number;
+    volumesRead: number;
+  }>;
+  topPublishers: Array<{ name: string; count: number }>;
+  giftBudget: { totalEstimated: number; itemCount: number } | null;
+}
 
 const AVATAR_COLORS = [
   '#6366f1', // Indigo
@@ -14,6 +34,9 @@ const AVATAR_COLORS = [
 
 export function AdminView() {
   const [family, setFamily] = useState<SafeUser[]>([]);
+  const [stats, setStats] = useState<FamilyStats | null>(null);
+  const [adminMsg, setAdminMsg] = useState<{ text: string; isError?: boolean } | null>(null);
+
   const [newUsername, setNewUsername] = useState('');
   const [newDisplayName, setNewDisplayName] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -31,15 +54,48 @@ export function AdminView() {
   const [savingEdit, setSavingEdit] = useState(false);
 
   const loadFamily = useCallback(async () => {
-    const res = await fetch('/api/users');
-    if (!res.ok) return;
-    const data = (await res.json()) as { users?: SafeUser[] };
-    if (data.users) setFamily(data.users);
+    const [usersRes, statsRes] = await Promise.all([
+      fetch('/api/users'),
+      fetch('/api/stats'),
+    ]);
+    if (usersRes.ok) {
+      const data = (await usersRes.json()) as { users?: SafeUser[] };
+      if (data.users) setFamily(data.users);
+    }
+    if (statsRes.ok) {
+      const sData = (await statsRes.json()) as FamilyStats;
+      setStats(sData);
+    }
   }, []);
 
   useEffect(() => {
     void loadFamily();
   }, [loadFamily]);
+
+  async function handleRevokeSessions(member: SafeUser) {
+    setAdminMsg(null);
+    const res = await fetch(`/api/users/${member.id}/revoke-sessions`, { method: 'POST' });
+    if (res.ok) {
+      setAdminMsg({ text: `Sessions de ${member.displayName} déconnectées ✓` });
+    } else {
+      setAdminMsg({ text: 'Impossible de révoquer les sessions', isError: true });
+    }
+  }
+
+  async function handleDeleteUser(member: SafeUser) {
+    setAdminMsg(null);
+    if (!window.confirm(`Supprimer le compte de ${member.displayName} et toute sa bibliothèque ?`)) {
+      return;
+    }
+    const res = await fetch(`/api/users/${member.id}`, { method: 'DELETE' });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setAdminMsg({ text: data.error ?? 'Suppression impossible', isError: true });
+      return;
+    }
+    setFamily((prev) => prev.filter((m) => m.id !== member.id));
+    setAdminMsg({ text: `Compte ${member.displayName} supprimé` });
+  }
 
   async function handleCreateUser(e: FormEvent) {
     e.preventDefault();
@@ -111,12 +167,105 @@ export function AdminView() {
   }
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-4 pb-8">
+      {stats && (
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-emerald-400" />
+              <h2 className="text-base font-semibold text-white">Statistiques familiales</h2>
+            </div>
+
+            <a
+              href="/api/stats/export"
+              download
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export JSON</span>
+            </a>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+              <div className="text-[11px] text-slate-400">Séries suivies</div>
+              <div className="mt-0.5 text-lg font-bold text-white">{stats.totalSeries}</div>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+              <div className="text-[11px] text-slate-400">Tomes possédés</div>
+              <div className="mt-0.5 text-lg font-bold text-indigo-400">
+                {stats.totalVolumesOwned}
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+              <div className="text-[11px] text-slate-400">Tomes lus</div>
+              <div className="mt-0.5 text-lg font-bold text-emerald-400">
+                {stats.totalVolumesRead}
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+              <div className="text-[11px] text-slate-400">Prêts actifs</div>
+              <div className="mt-0.5 text-lg font-bold text-amber-400">
+                {stats.totalLoans}
+                {stats.overdueLoans > 0 && (
+                  <span className="ml-1.5 text-xs text-rose-400">({stats.overdueLoans} retard)</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+            <span className="rounded-lg bg-slate-800 px-2.5 py-1">
+              Papa : <strong>{stats.byLocation.PAPA}</strong> t.
+            </span>
+            <span className="rounded-lg bg-slate-800 px-2.5 py-1">
+              Maman : <strong>{stats.byLocation.MAMAN}</strong> t.
+            </span>
+            <span className="rounded-lg bg-slate-800 px-2.5 py-1">
+              Partagé : <strong>{stats.byLocation.SHARED}</strong> t.
+            </span>
+            {stats.giftBudget && stats.giftBudget.totalEstimated > 0 && (
+              <span className="rounded-lg bg-purple-500/15 text-purple-200 px-2.5 py-1">
+                Budget envies : <strong>{stats.giftBudget.totalEstimated} CHF/€</strong>
+              </span>
+            )}
+          </div>
+
+          {stats.byChild.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {stats.byChild.map((ch) => (
+                <div
+                  key={ch.childId}
+                  className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs"
+                >
+                  <span className="flex items-center gap-2 font-medium text-white">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: ch.avatarColor }}
+                    />
+                    {ch.displayName}
+                  </span>
+                  <span className="text-slate-400">
+                    {ch.seriesCount} séries • {ch.volumesOwned} t. ({ch.volumesRead} lus)
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
         <div className="flex items-center gap-2">
           <Shield className="h-4 w-4 text-indigo-400" />
           <h2 className="text-base font-semibold text-white">Administration — Comptes</h2>
         </div>
+
+        {adminMsg && (
+          <p className={`mt-2 text-xs ${adminMsg.isError ? 'text-rose-400' : 'text-emerald-400'}`}>
+            {adminMsg.text}
+          </p>
+        )}
 
         <ul className="mt-3 divide-y divide-slate-800">
           {family.map((member) => (
@@ -130,17 +279,34 @@ export function AdminView() {
                 <span className="text-xs text-slate-500 truncate">@{member.username}</span>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] uppercase text-slate-300">
                   {member.role === 'PARENT' ? 'Parent' : 'Enfant'}
                 </span>
                 <button
                   type="button"
                   onClick={() => openEditModal(member)}
+                  title="Modifier"
                   className="flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
                 >
                   <Pencil className="h-3 w-3" />
-                  <span>Modifier</span>
+                  <span className="hidden sm:inline">Modifier</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleRevokeSessions(member)}
+                  title="Déconnecter tous les appareils"
+                  className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-amber-300 cursor-pointer"
+                >
+                  <LogOut className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteUser(member)}
+                  title="Supprimer le compte"
+                  className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400 cursor-pointer"
+                >
+                  <Trash2 className="h-3 w-3" />
                 </button>
               </div>
             </li>

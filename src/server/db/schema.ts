@@ -3,11 +3,13 @@ import {
   datetime,
   double,
   foreignKey,
+  index,
   int,
   mysqlEnum,
   mysqlTable,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from 'drizzle-orm/mysql-core';
 
@@ -49,6 +51,7 @@ export const childSeries = mysqlTable('child_series', {
   seriesCatalogId: int('series_catalog_id')
     .notNull()
     .references(() => seriesCatalog.id, { onDelete: 'cascade' }),
+  customTitleFr: varchar('custom_title_fr', { length: 255 }),
   trackedEdition: mysqlEnum('tracked_edition', ['CLASSIC', 'PERFECT', 'DOUBLE', 'COLOSSAL'])
     .notNull()
     .default('CLASSIC'),
@@ -58,37 +61,46 @@ export const childSeries = mysqlTable('child_series', {
     .notNull()
     .default('ACTIVE'),
   location: mysqlEnum('location', ['PAPA', 'MAMAN', 'SHARED']).notNull().default('PAPA'),
+  rating: int('rating'),
+  review: text('review'),
 });
 
-export const volumes = mysqlTable('volumes', {
-  id: int('id').autoincrement().primaryKey(),
-  childSeriesId: int('child_series_id')
-    .notNull()
-    .references(() => childSeries.id, { onDelete: 'cascade' }),
-  category: mysqlEnum('category', ['MAIN', 'SPINOFF', 'GUIDEBOOK', 'NOVEL', 'BOXSET'])
-    .notNull()
-    .default('MAIN'),
-  volumeNumber: int('volume_number').notNull(),
-  volumeNumberEnd: int('volume_number_end'),
-  editionVariant: mysqlEnum('edition_variant', ['CLASSIC', 'COLLECTOR', 'PERFECT', 'DOUBLE'])
-    .notNull()
-    .default('CLASSIC'),
-  wantedAsCollector: boolean('wanted_as_collector').notNull().default(false),
-  customTitle: varchar('custom_title', { length: 255 }),
-  isbn13: varchar('isbn13', { length: 20 }),
-  coverUrl: varchar('cover_url', { length: 512 }),
-  notes: text('notes'),
-  status: mysqlEnum('status', ['OWNED', 'MISSING', 'LOANED']).notNull().default('MISSING'),
-  loanedToUserId: int('loaned_to_user_id').references(() => users.id, { onDelete: 'set null' }),
-  loanedToName: varchar('loaned_to_name', { length: 120 }),
-  loanedAt: datetime('loaned_at'),
-  secretGiftStatus: mysqlEnum('secret_gift_status', ['NONE', 'SPOTTED', 'BOUGHT_SECRET'])
-    .notNull()
-    .default('NONE'),
-  secretBoughtByUserId: int('secret_bought_by_user_id').references(() => users.id, {
-    onDelete: 'set null',
-  }),
-});
+export const volumes = mysqlTable(
+  'volumes',
+  {
+    id: int('id').autoincrement().primaryKey(),
+    childSeriesId: int('child_series_id')
+      .notNull()
+      .references(() => childSeries.id, { onDelete: 'cascade' }),
+    category: mysqlEnum('category', ['MAIN', 'SPINOFF', 'GUIDEBOOK', 'NOVEL', 'BOXSET'])
+      .notNull()
+      .default('MAIN'),
+    volumeNumber: int('volume_number').notNull(),
+    volumeNumberEnd: int('volume_number_end'),
+    editionVariant: mysqlEnum('edition_variant', ['CLASSIC', 'COLLECTOR', 'PERFECT', 'DOUBLE'])
+      .notNull()
+      .default('CLASSIC'),
+    wantedAsCollector: boolean('wanted_as_collector').notNull().default(false),
+    customTitle: varchar('custom_title', { length: 255 }),
+    isbn13: varchar('isbn13', { length: 20 }),
+    coverUrl: varchar('cover_url', { length: 512 }),
+    notes: text('notes'),
+    status: mysqlEnum('status', ['OWNED', 'MISSING', 'LOANED']).notNull().default('MISSING'),
+    loanedToUserId: int('loaned_to_user_id').references(() => users.id, { onDelete: 'set null' }),
+    loanedToName: varchar('loaned_to_name', { length: 120 }),
+    loanedAt: datetime('loaned_at'),
+    secretGiftStatus: mysqlEnum('secret_gift_status', ['NONE', 'SPOTTED', 'BOUGHT_SECRET'])
+      .notNull()
+      .default('NONE'),
+    secretBoughtByUserId: int('secret_bought_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+  },
+  (table) => [
+    index('idx_volumes_isbn13').on(table.isbn13),
+    index('idx_volumes_series_cat_num').on(table.childSeriesId, table.category, table.volumeNumber),
+  ],
+);
 
 export const charactersCatalog = mysqlTable('characters_catalog', {
   id: int('id').autoincrement().primaryKey(),
@@ -119,6 +131,7 @@ export const favoriteCharacters = mysqlTable(
       columns: [table.characterCatalogId],
       foreignColumns: [charactersCatalog.id],
     }).onDelete('cascade'),
+    uniqueIndex('uniq_fav_chars_rank').on(table.childSeriesId, table.rank),
   ],
 );
 
@@ -226,6 +239,20 @@ export const giftReservations = mysqlTable(
     }).onDelete('cascade'),
   ],
 );
+
+export const isbnCache = mysqlTable('isbn_cache', {
+  isbn13: varchar('isbn13', { length: 20 }).primaryKey(),
+  title: varchar('title', { length: 255 }),
+  publisher: varchar('publisher', { length: 120 }),
+  coverUrl: varchar('cover_url', { length: 512 }),
+  detectedSeriesTitle: varchar('detected_series_title', { length: 255 }),
+  detectedVolumeNumber: int('detected_volume_number'),
+  detectedVariant: mysqlEnum('detected_variant', ['CLASSIC', 'COLLECTOR', 'PERFECT', 'DOUBLE'])
+    .notNull()
+    .default('CLASSIC'),
+  source: varchar('source', { length: 32 }).notNull().default('unknown'),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+});
 
 export type User = typeof users.$inferSelect;
 export type UserRole = User['role'];

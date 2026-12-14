@@ -48,6 +48,7 @@ interface ToBuyItem {
   wantedAsCollector: boolean;
   secretGiftStatus: 'NONE' | 'SPOTTED' | 'BOUGHT_SECRET';
   secretBoughtByName: string | null;
+  siblingOwnedBy?: Array<{ childDisplayName: string; location: SeriesLocation }>;
 }
 
 interface WishlistItem {
@@ -544,6 +545,15 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
                         </div>
                       ) : null;
                     })()}
+
+                    {item.siblingOwnedBy && item.siblingOwnedBy.length > 0 && (
+                      <div className="text-[10px] text-amber-300">
+                        ⚠ Déjà chez{' '}
+                        {item.siblingOwnedBy
+                          .map((s) => `${s.childDisplayName} (${LOCATION_LABELS[s.location]})`)
+                          .join(', ')}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-col gap-1.5 shrink-0">
@@ -582,6 +592,19 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
 
       {subTab === 'wishlist' && (
         <div className="space-y-3">
+          {filteredWishlist.some((w) => w.estimatedPrice && w.giftStatus !== 'GIFTED') && (
+            <div className="flex items-center justify-between rounded-xl border border-purple-500/30 bg-purple-500/10 px-3.5 py-2 text-xs text-purple-200">
+              <span>Budget cadeaux estimé (hors déjà offerts)</span>
+              <strong className="font-mono text-sm text-white">
+                {filteredWishlist
+                  .filter((w) => w.giftStatus !== 'GIFTED')
+                  .reduce((sum, w) => sum + (w.estimatedPrice ?? 0), 0)
+                  .toFixed(2)}{' '}
+                CHF/€
+              </strong>
+            </div>
+          )}
+
           <button
             onClick={() => {
               setWishSecret(true);

@@ -107,6 +107,60 @@ const updateUserSchema = z.object({
   avatarColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
 });
 
+const selfUpdateSchema = z.object({
+  displayName: z.string().trim().min(1).max(120).optional(),
+  password: z
+    .string()
+    .min(6, 'Mot de passe trop court (6 car. min)')
+    .max(128)
+    .optional()
+    .or(z.literal('')),
+  avatarColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+});
+
+userRoutes.patch('/me', async (c) => {
+  const db = getDb();
+  if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
+
+  const user = c.get('user');
+  const body = await c.req.json().catch(() => null);
+  const parsed = selfUpdateSchema.safeParse(body);
+  if (!parsed.success) {
+    const firstErr = parsed.error.issues[0]?.message ?? 'Données invalides';
+    return c.json({ error: firstErr }, 400);
+  }
+
+  const updates: Partial<{
+    displayName: string;
+    passwordHash: string;
+    avatarColor: string;
+  }> = {};
+
+  if (parsed.data.displayName) updates.displayName = parsed.data.displayName;
+  if (parsed.data.avatarColor) updates.avatarColor = parsed.data.avatarColor;
+  if (parsed.data.password && parsed.data.password.length >= 6) {
+    updates.passwordHash = await hashPassword(parsed.data.password);
+  }
+
+  if (Object.keys(updates).length > 0) {
+    await db.update(users).set(updates).where(eq(users.id, user.id));
+  }
+
+  const [updated] = await db
+    .select({
+      id: users.id,
+      username: users.username,
+      displayName: users.displayName,
+      role: users.role,
+      avatarColor: users.avatarColor,
+    })
+    .from(users)
+    .where(eq(users.id, user.id))
+    .limit(1);
+
+  return c.json({ user: updated });
+});
+
 userRoutes.patch('/:id', requireParent, async (c) => {
   const db = getDb();
   if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
@@ -189,4 +243,52 @@ userRoutes.patch('/:id', requireParent, async (c) => {
 
   return c.json({ user: updated });
 });
+
+userRoutes.post('/:id/revoke-sessions', requireParent, async (c) => {
+  const userId = Number(c.req.param('id'));
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return c.json({ error: 'Identifiant utilisateur invalide' }, 400);
+  }
+  await revokeUserSessions(userId);
+  return c.json({ ok: true });
+});
+
+userRoutes.delete('/:id', requireParent, async (c) => {
+  const db = getDb();
+  if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
+
+  const userId = Number(c.req.param('id'));
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return c.json({ error: 'Identifiant utilisateur invalide' }, 400);
+  }
+
+  const currentUser = c.get('user');
+  if (currentUser.id === userId) {
+    return c.json({ error: 'Vous ne pouvez pas supprimer votre propre compte' }, 400);
+  }
+
+  const target = await db
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!target[0]) {
+    return c.json({ error: 'Utilisateur introuvable' }, 404);
+  }
+
+  if (target[0].role === 'PARENT') {
+    const parents = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.role, 'PARENT'));
+    if (parents.length <= 1) {
+      return c.json({ error: 'Impossible de supprimer le dernier compte Parent' }, 400);
+    }
+  }
+
+  await db.delete(users).where(eq(users.id, userId));
+  return c.json({ ok: true });
+});
+
 

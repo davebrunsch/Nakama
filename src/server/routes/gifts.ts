@@ -13,6 +13,7 @@ import {
   wishlistItems,
 } from '../db/schema';
 import { getAniListMangaById } from '../services/anilist';
+import { findCoveringVolume, safeHttpUrlSchema } from '../utils/validation';
 
 export const giftRoutes = new Hono<AuthEnv>();
 
@@ -34,11 +35,11 @@ const createWishlistSchema = z.object({
   seriesCatalogId: z.number().int().positive().nullable().optional(),
   characterCatalogId: z.number().int().positive().nullable().optional(),
   title: z.string().trim().min(1).max(255),
-  imageUrl: z.string().trim().max(512).nullable().optional(),
+  imageUrl: safeHttpUrlSchema,
   childNotes: z.string().max(1000).nullable().optional(),
   isParentSecret: z.boolean().optional(),
   estimatedPrice: z.number().min(0).max(100000).nullable().optional(),
-  merchantUrl: z.string().trim().max(512).nullable().optional(),
+  merchantUrl: safeHttpUrlSchema,
   parentNotes: z.string().max(1000).nullable().optional(),
 });
 
@@ -48,7 +49,7 @@ const updateWishlistSchema = z.object({
   giftStatus: z.enum(['IDEA', 'SPOTTED', 'BOUGHT', 'GIFTED']).optional(),
   handledByParentId: z.number().int().positive().nullable().optional(),
   estimatedPrice: z.number().min(0).max(100000).nullable().optional(),
-  merchantUrl: z.string().trim().max(512).nullable().optional(),
+  merchantUrl: safeHttpUrlSchema,
   parentNotes: z.string().max(1000).nullable().optional(),
 });
 
@@ -211,11 +212,14 @@ giftRoutes.get('/to-buy', requireParent, async (c) => {
     .select({
       childSeriesId: childSeries.id,
       childId: childSeries.childId,
+      seriesCatalogId: childSeries.seriesCatalogId,
       childDisplayName: users.displayName,
       childAvatarColor: users.avatarColor,
       trackedEdition: childSeries.trackedEdition,
       totalVolumesEditionFr: childSeries.totalVolumesEditionFr,
+      trackingStatus: childSeries.trackingStatus,
       location: childSeries.location,
+      customTitleFr: childSeries.customTitleFr,
       titleFr: seriesCatalog.titleFr,
       coverUrl: seriesCatalog.coverUrl,
     })
@@ -233,6 +237,24 @@ giftRoutes.get('/to-buy', requireParent, async (c) => {
   const allUsers = await db.select({ id: users.id, displayName: users.displayName }).from(users);
   const userMap = new Map(allUsers.map((u) => [u.id, u.displayName]));
 
+  // Precompute covered volumes per series & per catalogId for sibling duplicate detection
+  const coveredBySeries = new Map<number, Set<number>>();
+  const volsBySeries = new Map<number, Array<typeof volumes.$inferSelect>>();
+  for (const s of allSeries) {
+    const sVols = allVols.filter((v) => v.childSeriesId === s.childSeriesId && v.category === 'MAIN');
+    volsBySeries.set(s.childSeriesId, sVols);
+    const covered = new Set<number>();
+    for (const v of sVols) {
+      if (v.status === 'OWNED' || v.status === 'LOANED') {
+        const end = v.volumeNumberEnd && v.volumeNumberEnd >= v.volumeNumber ? v.volumeNumberEnd : v.volumeNumber;
+        for (let n = v.volumeNumber; n <= end; n++) {
+          covered.add(n);
+        }
+      }
+    }
+    coveredBySeries.set(s.childSeriesId, covered);
+  }
+
   const items: Array<{
     childSeriesId: number;
     childId: number;
@@ -247,40 +269,47 @@ giftRoutes.get('/to-buy', requireParent, async (c) => {
     wantedAsCollector: boolean;
     secretGiftStatus: 'NONE' | 'SPOTTED' | 'BOUGHT_SECRET';
     secretBoughtByName: string | null;
+    siblingOwnedBy: Array<{ childDisplayName: string; location: string }>;
   }> = [];
 
   for (const s of allSeries) {
-    const sVols = allVols.filter((v) => v.childSeriesId === s.childSeriesId && v.category === 'MAIN');
-    const covered = new Set<number>();
-    const volByNum = new Map<number, typeof volumes.$inferSelect>();
-    let maxOwned = 0;
+    if (s.trackingStatus === 'PAUSED' || s.trackingStatus === 'COMPLETED') {
+      continue;
+    }
 
-    for (const v of sVols) {
-      volByNum.set(v.volumeNumber, v);
-      if (v.status === 'OWNED' || v.status === 'LOANED') {
-        const end = v.volumeNumberEnd && v.volumeNumberEnd >= v.volumeNumber ? v.volumeNumberEnd : v.volumeNumber;
-        for (let n = v.volumeNumber; n <= end; n++) {
-          covered.add(n);
-          if (n > maxOwned) maxOwned = n;
-        }
-      }
+    const sVols = volsBySeries.get(s.childSeriesId) ?? [];
+    const covered = coveredBySeries.get(s.childSeriesId) ?? new Set<number>();
+    let maxOwned = 0;
+    for (const n of covered) {
+      if (n > maxOwned) maxOwned = n;
     }
 
     const upper = s.totalVolumesEditionFr > 0 ? s.totalVolumesEditionFr : maxOwned + 1;
     let firstMissingAssigned = false;
 
+    const siblingSeries = allSeries.filter(
+      (other) => other.seriesCatalogId === s.seriesCatalogId && other.childId !== s.childId,
+    );
+
     for (let n = 1; n <= upper; n++) {
       if (!covered.has(n)) {
-        const existing = volByNum.get(n);
+        const existing = findCoveringVolume(sVols, n);
         const isNext = !firstMissingAssigned;
         firstMissingAssigned = true;
+
+        const siblingOwnedBy = siblingSeries
+          .filter((other) => coveredBySeries.get(other.childSeriesId)?.has(n))
+          .map((other) => ({
+            childDisplayName: other.childDisplayName,
+            location: other.location,
+          }));
 
         items.push({
           childSeriesId: s.childSeriesId,
           childId: s.childId,
           childDisplayName: s.childDisplayName,
           childAvatarColor: s.childAvatarColor,
-          seriesTitle: s.titleFr,
+          seriesTitle: s.customTitleFr || s.titleFr,
           coverUrl: s.coverUrl,
           trackedEdition: s.trackedEdition,
           location: s.location,
@@ -291,6 +320,7 @@ giftRoutes.get('/to-buy', requireParent, async (c) => {
           secretBoughtByName: existing?.secretBoughtByUserId
             ? (userMap.get(existing.secretBoughtByUserId) ?? null)
             : null,
+          siblingOwnedBy,
         });
       }
     }
@@ -317,17 +347,12 @@ giftRoutes.post('/volumes/secret', requireParent, async (c) => {
 
   if (!cs[0]) return c.json({ error: 'Série introuvable' }, 404);
 
-  const existing = await db
+  const mainVols = await db
     .select()
     .from(volumes)
-    .where(
-      and(
-        eq(volumes.childSeriesId, childSeriesId),
-        eq(volumes.category, 'MAIN'),
-        eq(volumes.volumeNumber, volumeNumber),
-      ),
-    )
-    .limit(1);
+    .where(and(eq(volumes.childSeriesId, childSeriesId), eq(volumes.category, 'MAIN')));
+
+  const existing = findCoveringVolume(mainVols, volumeNumber);
 
   const editionVariant =
     cs[0].trackedEdition === 'PERFECT'
@@ -336,22 +361,22 @@ giftRoutes.post('/volumes/secret', requireParent, async (c) => {
         ? 'DOUBLE'
         : 'CLASSIC';
 
-  if (existing[0]) {
+  if (existing) {
     if (action === 'BUY_SECRET') {
       await db
         .update(volumes)
         .set({ secretGiftStatus: 'BOUGHT_SECRET', secretBoughtByUserId: user.id })
-        .where(eq(volumes.id, existing[0].id));
+        .where(eq(volumes.id, existing.id));
     } else if (action === 'GIFT_NOW' || action === 'BUY_DIRECT') {
       await db
         .update(volumes)
         .set({ status: 'OWNED', secretGiftStatus: 'NONE', secretBoughtByUserId: null })
-        .where(eq(volumes.id, existing[0].id));
+        .where(eq(volumes.id, existing.id));
     } else if (action === 'CANCEL_SECRET') {
       await db
         .update(volumes)
         .set({ secretGiftStatus: 'NONE', secretBoughtByUserId: null })
-        .where(eq(volumes.id, existing[0].id));
+        .where(eq(volumes.id, existing.id));
     }
     return c.json({ ok: true });
   }

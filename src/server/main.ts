@@ -6,7 +6,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkDbConnection } from './db';
-import { ensurePhase5Schema } from './db/ensureSchema';
+import { ensurePhase5Schema, ensureSchema } from './db/ensureSchema';
 import { authRoutes } from './routes/auth';
 import { catalogRoutes } from './routes/catalog';
 import { giftRoutes } from './routes/gifts';
@@ -14,6 +14,7 @@ import { libraryRoutes } from './routes/library';
 import { loanRoutes } from './routes/loans';
 import { scannerRoutes } from './routes/scanner';
 import { shareRoutes } from './routes/share';
+import { statsRoutes } from './routes/stats';
 import { userRoutes } from './routes/users';
 
 const app = new Hono();
@@ -39,8 +40,10 @@ app.route('/api/loans', loanRoutes);
 app.route('/api/scanner', scannerRoutes);
 app.route('/api/gifts', giftRoutes);
 app.route('/api/share', shareRoutes);
+app.route('/api/stats', statsRoutes);
 
 void ensurePhase5Schema();
+void ensureSchema();
 
 app.use('/*', serveStatic({ root: './dist/client' }));
 
