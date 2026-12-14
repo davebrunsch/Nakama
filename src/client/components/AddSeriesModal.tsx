@@ -62,6 +62,7 @@ export function AddSeriesModal({
 
   function handleSelectManga(item: AniListSearchResult) {
     setSelected(item);
+    setManualTitle(item.titleFr);
     setTotalVolumesEditionFr(String(item.volumes ?? 0));
     setError(null);
   }
@@ -85,7 +86,7 @@ export function AddSeriesModal({
         : {
             childId: targetChildId,
             anilistId: selected!.anilistId,
-            titleFr: selected!.titleFr,
+            titleFr: manualTitle.trim() || selected!.titleFr,
             titleOriginal: selected!.titleOriginal,
             synopsis: selected!.synopsis,
             coverUrl: selected!.coverUrl,
@@ -238,10 +239,12 @@ export function AddSeriesModal({
               </div>
             )}
 
-            {manualMode && (
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-medium text-slate-400">Titre de la série *</label>
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-medium text-slate-400">
+                  Titre français affiché *
+                </label>
+                {manualMode && (
                   <button
                     type="button"
                     onClick={() => setManualMode(false)}
@@ -249,17 +252,17 @@ export function AddSeriesModal({
                   >
                     Rechercher sur AniList
                   </button>
-                </div>
-                <input
-                  type="text"
-                  required
-                  value={manualTitle}
-                  onChange={(e) => setManualTitle(e.target.value)}
-                  placeholder="Ex: Solo Leveling"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
-                />
+                )}
               </div>
-            )}
+              <input
+                type="text"
+                required
+                value={manualTitle}
+                onChange={(e) => setManualTitle(e.target.value)}
+                placeholder="Ex: L'Attaque des Titans"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>

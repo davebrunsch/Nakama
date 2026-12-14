@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Layers, Plus, Search } from 'lucide-react';
+import { BookOpen, Layers, LayoutGrid, List, Plus, Search, Sparkles } from 'lucide-react';
 import {
   EDITION_LABELS,
   type ChildProfile,
@@ -8,6 +8,7 @@ import {
 } from '../types';
 import { AddSeriesModal } from './AddSeriesModal';
 import { SeriesDetailView } from './SeriesDetailView';
+import { ToastBanner, type ToastMessage } from './Toast';
 
 interface LibraryViewProps {
   currentUser: SafeUser;
@@ -21,10 +22,20 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
   const [canEdit, setCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const [filterMode, setFilterMode] = useState<'all' | 'to_read'>('all');
+  const [filterMode, setFilterMode] = useState<'all' | 'to_read' | 'incomplete'>('all');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [openSeriesId, setOpenSeriesId] = useState<number | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  function showToast(text: string, type: 'success' | 'error' = 'success') {
+    const id = Date.now();
+    setToast({ id, text, type });
+    setTimeout(() => {
+      setToast((prev) => (prev?.id === id ? null : prev));
+    }, 2600);
+  }
 
   useEffect(() => {
     async function loadChildren() {
@@ -81,7 +92,7 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
         <h2 className="text-base font-semibold text-white">Aucun compte Enfant</h2>
         <p className="text-sm text-slate-400">
           {isParent
-            ? 'Créez un premier compte Enfant dans l’onglet Famille pour démarrer sa bibliothèque.'
+            ? 'Créez un premier compte Enfant dans l’onglet Admin pour démarrer sa bibliothèque.'
             : 'Demandez à un parent de créer les profils de la famille.'}
         </p>
       </div>
@@ -93,8 +104,14 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
       ? children[0]
       : children.find((c) => c.id === selectedChildId) ?? children[0];
 
+  const unreadVolumesTotal = series.reduce(
+    (acc, s) => acc + Math.max(0, s.maxOwned - s.lastReadVolume),
+    0,
+  );
+
   const filteredSeries = series.filter((s) => {
     if (filterMode === 'to_read' && s.maxOwned <= s.lastReadVolume) return false;
+    if (filterMode === 'incomplete' && !s.nextToBuy) return false;
     if (search.trim() && !s.titleFr.toLowerCase().includes(search.trim().toLowerCase())) {
       return false;
     }
@@ -104,7 +121,25 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
   const totalOwnedInView = filteredSeries.reduce((acc, s) => acc + s.ownedCount, 0);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5 pb-16">
+      {!isParent && unreadVolumesTotal > 0 && selectedChildId === currentUser.id && (
+        <div className="flex items-center justify-between rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-200">
+          <span className="flex items-center gap-2 font-medium">
+            <Sparkles className="h-4 w-4 text-indigo-400 shrink-0" />
+            <span>
+              {unreadVolumesTotal} tome{unreadVolumesTotal > 1 ? 's' : ''} non lu
+              {unreadVolumesTotal > 1 ? 's' : ''} t&apos;attendent !
+            </span>
+          </span>
+          <button
+            onClick={() => setFilterMode(filterMode === 'to_read' ? 'all' : 'to_read')}
+            className="font-semibold text-indigo-300 underline cursor-pointer"
+          >
+            {filterMode === 'to_read' ? 'Tout voir' : 'Filtrer'}
+          </button>
+        </div>
+      )}
+
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {isParent && (
           <button
@@ -141,16 +176,6 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
             </button>
           );
         })}
-
-        {canEdit && activeChild && (
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="ml-auto flex items-center gap-1 rounded-full bg-emerald-600 hover:bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-white shrink-0 cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Ajouter</span>
-          </button>
-        )}
       </div>
 
       <div className="flex items-center gap-2">
@@ -164,26 +189,60 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
             className="w-full rounded-xl border border-slate-800 bg-slate-900 pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
           />
         </div>
+
         <button
-          onClick={() => setFilterMode(filterMode === 'all' ? 'to_read' : 'all')}
-          className={`rounded-xl border px-3 py-2 text-xs font-medium shrink-0 cursor-pointer ${
-            filterMode === 'to_read'
-              ? 'border-indigo-500 bg-indigo-500/20 text-indigo-300'
-              : 'border-slate-800 bg-slate-900 text-slate-400'
-          }`}
+          onClick={() => setViewMode(viewMode === 'list' ? 'grid' : 'list')}
+          title={viewMode === 'list' ? 'Vue couvertures' : 'Vue liste'}
+          className="rounded-xl border border-slate-800 bg-slate-900 p-2 text-slate-300 hover:text-white cursor-pointer"
         >
-          À lire
+          {viewMode === 'list' ? (
+            <LayoutGrid className="h-4 w-4" />
+          ) : (
+            <List className="h-4 w-4" />
+          )}
         </button>
       </div>
 
-      {filteredSeries.length > 0 && (
-        <div className="flex items-center justify-between text-xs text-slate-400 px-1">
-          <span>
-            {filteredSeries.length} série{filteredSeries.length > 1 ? 's' : ''}
-          </span>
-          <span>{totalOwnedInView} tomes possédés</span>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setFilterMode('all')}
+            className={`rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+              filterMode === 'all'
+                ? 'bg-slate-800 text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Toutes
+          </button>
+          <button
+            onClick={() => setFilterMode('to_read')}
+            className={`rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+              filterMode === 'to_read'
+                ? 'bg-indigo-500/20 text-indigo-300'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            À lire
+          </button>
+          {isParent && (
+            <button
+              onClick={() => setFilterMode('incomplete')}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                filterMode === 'incomplete'
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              À compléter
+            </button>
+          )}
         </div>
-      )}
+
+        <span className="text-[11px] text-slate-400">
+          {filteredSeries.length} série{filteredSeries.length > 1 ? 's' : ''} • {totalOwnedInView} t.
+        </span>
+      </div>
 
       {filteredSeries.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center">
@@ -191,61 +250,140 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
             Aucune série trouvée dans cette bibliothèque.
           </p>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      ) : viewMode === 'grid' ? (
+        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
           {filteredSeries.map((item) => (
             <button
               key={item.id}
               onClick={() => setOpenSeriesId(item.id)}
-              className="flex gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-3 text-left hover:border-indigo-500/50 transition-colors cursor-pointer"
+              className="group relative flex flex-col text-left cursor-pointer"
             >
-              {item.coverUrl ? (
-                <img
-                  src={item.coverUrl}
-                  alt={item.titleFr}
-                  className="h-24 w-16 rounded-lg object-cover shrink-0 bg-slate-800"
-                />
-              ) : (
-                <div className="h-24 w-16 rounded-lg bg-slate-800 shrink-0" />
-              )}
-
-              <div className="min-w-0 flex-1 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-semibold text-sm text-white truncate">{item.titleFr}</h3>
-                    {selectedChildId === 'ALL' && item.childDisplayName && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-200 shrink-0">
-                        <span
-                          className="h-1.5 w-1.5 rounded-full"
-                          style={{ backgroundColor: item.childAvatarColor ?? '#10b981' }}
-                        />
-                        {item.childDisplayName}
-                      </span>
-                    )}
+              <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-900 group-hover:border-indigo-500/60 transition-colors">
+                {item.coverUrl ? (
+                  <img
+                    src={item.coverUrl}
+                    alt={item.titleFr}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="h-full w-full flex items-center justify-center p-2 text-center text-[11px] text-slate-500">
+                    {item.titleFr}
                   </div>
-                  <span className="inline-block mt-1 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
-                    {EDITION_LABELS[item.trackedEdition]}
+                )}
+
+                {selectedChildId === 'ALL' && item.childDisplayName && (
+                  <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-slate-950/85 backdrop-blur px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: item.childAvatarColor ?? '#10b981' }}
+                    />
+                    {item.childDisplayName}
                   </span>
-                </div>
+                )}
 
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span>
-                      {item.ownedCount}
-                      {item.totalVolumesEditionFr > 0 ? ` / ${item.totalVolumesEditionFr}` : ''} tomes
-                    </span>
-                    <span>Lu T.{item.lastReadVolume}</span>
-                  </div>
-                  {item.nextToBuy && (
-                    <div className="inline-block rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                      Prochain : T.{item.nextToBuy}
-                    </div>
-                  )}
-                </div>
+                {item.nextToBuy && (
+                  <span className="absolute bottom-1.5 right-1.5 rounded-md bg-emerald-600/95 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
+                    T.{item.nextToBuy}
+                  </span>
+                )}
               </div>
+              <span className="mt-1.5 text-[11px] font-medium text-slate-200 line-clamp-1">
+                {item.titleFr}
+              </span>
+              <span className="text-[10px] text-slate-500">
+                {item.ownedCount}
+                {item.totalVolumesEditionFr > 0 ? `/${item.totalVolumesEditionFr}` : ''} tomes
+              </span>
             </button>
           ))}
         </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {filteredSeries.map((item) => {
+            const pct =
+              item.totalVolumesEditionFr > 0
+                ? Math.min(100, Math.round((item.ownedCount / item.totalVolumesEditionFr) * 100))
+                : 0;
+            const isComplete =
+              item.totalVolumesEditionFr > 0 && item.ownedCount >= item.totalVolumesEditionFr;
+
+            return (
+              <button
+                key={item.id}
+                onClick={() => setOpenSeriesId(item.id)}
+                className="flex gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-3 text-left hover:border-indigo-500/50 transition-colors cursor-pointer"
+              >
+                {item.coverUrl ? (
+                  <img
+                    src={item.coverUrl}
+                    alt={item.titleFr}
+                    className="h-24 w-16 rounded-lg object-cover shrink-0 bg-slate-800"
+                  />
+                ) : (
+                  <div className="h-24 w-16 rounded-lg bg-slate-800 shrink-0" />
+                )}
+
+                <div className="min-w-0 flex-1 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-semibold text-sm text-white truncate">{item.titleFr}</h3>
+                      {selectedChildId === 'ALL' && item.childDisplayName && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-200 shrink-0">
+                          <span
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{ backgroundColor: item.childAvatarColor ?? '#10b981' }}
+                          />
+                          {item.childDisplayName}
+                        </span>
+                      )}
+                    </div>
+                    <span className="inline-block mt-1 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                      {EDITION_LABELS[item.trackedEdition]}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {item.totalVolumesEditionFr > 0 && (
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            isComplete ? 'bg-emerald-500' : 'bg-indigo-500'
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <span>
+                        {item.ownedCount}
+                        {item.totalVolumesEditionFr > 0 ? ` / ${item.totalVolumesEditionFr}` : ''} t.
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span>Lu T.{item.lastReadVolume}</span>
+                        {item.nextToBuy && (
+                          <span className="rounded-md bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                            Prochain : T.{item.nextToBuy}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {canEdit && activeChild && (
+        <button
+          onClick={() => setShowAddModal(true)}
+          aria-label="Ajouter une série"
+          className="fixed bottom-20 right-4 z-30 flex h-13 w-13 items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow-xl shadow-emerald-950/50 transition-transform active:scale-95 cursor-pointer"
+        >
+          <Plus className="h-6 w-6" />
+        </button>
       )}
 
       {showAddModal && activeChild && (
@@ -256,10 +394,13 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
           onClose={() => setShowAddModal(false)}
           onCreated={() => {
             setShowAddModal(false);
+            showToast('Série ajoutée à la bibliothèque ✓');
             void loadSeries();
           }}
         />
       )}
+
+      <ToastBanner toast={toast} />
     </div>
   );
 }

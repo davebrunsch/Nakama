@@ -5,6 +5,8 @@ import {
   Check,
   Minus,
   Plus,
+  ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Trash2,
@@ -16,6 +18,8 @@ import {
   type VolumeCategory,
   type VolumeItem,
 } from '../types';
+import { ConfirmModal } from './ConfirmModal';
+import { ToastBanner, type ToastMessage } from './Toast';
 
 interface SeriesDetailViewProps {
   childSeriesId: number;
@@ -29,8 +33,12 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
   const [canEdit, setCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
   const [subTab, setSubTab] = useState<'main' | 'spinoff'>('main');
+  const [gridMode, setGridMode] = useState<'toggle' | 'options'>('toggle');
 
   const [batchUpTo, setBatchUpTo] = useState('');
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
   const [editingVolume, setEditingVolume] = useState<VolumeItem | null>(null);
   const [editVariant, setEditVariant] = useState<EditionVariant>('CLASSIC');
   const [editWantedCollector, setEditWantedCollector] = useState(false);
@@ -40,6 +48,14 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
   const [spinoffTitle, setSpinoffTitle] = useState('');
   const [spinoffCat, setSpinoffCat] = useState<VolumeCategory>('SPINOFF');
   const [spinoffNum, setSpinoffNum] = useState('0');
+
+  function showToast(text: string, type: 'success' | 'error' = 'success') {
+    const id = Date.now();
+    setToast({ id, text, type });
+    setTimeout(() => {
+      setToast((prev) => (prev?.id === id ? null : prev));
+    }, 2400);
+  }
 
   const loadDetail = useCallback(async () => {
     try {
@@ -64,6 +80,42 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
 
   async function handleToggleVolume(num: number) {
     if (!canEdit) return;
+
+    const existing = volumes.find((v) => v.category === 'MAIN' && v.volumeNumber === num);
+    if (existing?.status === 'LOANED') {
+      showToast(`Le T.${num} est actuellement prêté`, 'error');
+      return;
+    }
+
+    // Optimistic UI update
+    const nextStatus = existing?.status === 'OWNED' ? 'MISSING' : 'OWNED';
+    if (existing) {
+      setVolumes((prev) =>
+        prev.map((v) => (v.id === existing.id ? { ...v, status: nextStatus } : v)),
+      );
+    } else {
+      setVolumes((prev) => [
+        ...prev,
+        {
+          id: -num,
+          childSeriesId,
+          category: 'MAIN',
+          volumeNumber: num,
+          volumeNumberEnd: null,
+          editionVariant: 'CLASSIC',
+          wantedAsCollector: false,
+          customTitle: null,
+          isbn13: null,
+          coverUrl: null,
+          notes: null,
+          status: 'OWNED',
+          loanedToUserId: null,
+          loanedToName: null,
+          loanedAt: null,
+        },
+      ]);
+    }
+
     const res = await fetch(`/api/library/series/${childSeriesId}/toggle-volume`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -71,7 +123,17 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
     });
     if (res.ok) {
       await loadDetail();
+    } else {
+      await loadDetail();
+      showToast('Impossible de mettre à jour ce tome', 'error');
     }
+  }
+
+  async function handleQuickBuyNext() {
+    if (!canEdit || !series?.nextToBuy) return;
+    const target = series.nextToBuy;
+    await handleToggleVolume(target);
+    showToast(`Tome ${target} ajouté ✓`);
   }
 
   async function handleBatchOwned(e: FormEvent) {
@@ -85,6 +147,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
     });
     if (res.ok) {
       setBatchUpTo('');
+      showToast(`Tomes 1 à ${upTo} validés ✓`);
       await loadDetail();
     }
   }
@@ -111,9 +174,8 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
     await loadDetail();
   }
 
-  async function handleDeleteSeries() {
-    if (!canEdit) return;
-    if (!window.confirm('Supprimer cette série de la bibliothèque ?')) return;
+  async function confirmDeleteSeries() {
+    setShowDeleteConfirm(false);
     const res = await fetch(`/api/library/series/${childSeriesId}`, { method: 'DELETE' });
     if (res.ok) onBack();
   }
@@ -140,6 +202,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
       }),
     });
     setEditingVolume(null);
+    showToast(`Options du T.${editingVolume.volumeNumber} enregistrées`);
     await loadDetail();
   }
 
@@ -158,6 +221,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
     });
     if (res.ok) {
       setSpinoffTitle('');
+      showToast('Hors-série ajouté ✓');
       await loadDetail();
     }
   }
@@ -187,7 +251,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
   const gridNumbers = Array.from({ length: gridCount }, (_, i) => i + 1);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-8">
       <div className="flex items-center justify-between">
         <button
           onClick={onBack}
@@ -199,7 +263,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
 
         {canEdit && (
           <button
-            onClick={handleDeleteSeries}
+            onClick={() => setShowDeleteConfirm(true)}
             className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 cursor-pointer"
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -239,15 +303,20 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
             <span>
               <strong className="text-white">{series.ownedCount}</strong> /{' '}
               {series.totalVolumesEditionFr || '?'} tomes
             </span>
-            {series.nextToBuy && (
-              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-300">
-                Prochain : T.{series.nextToBuy}
-              </span>
+            {canEdit && series.nextToBuy && (
+              <button
+                type="button"
+                onClick={handleQuickBuyNext}
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-600 hover:bg-emerald-500 px-3 py-1 text-[11px] font-semibold text-white cursor-pointer transition-colors"
+              >
+                <ShoppingBag className="h-3 w-3" />
+                <span>J&apos;ai acheté le T.{series.nextToBuy}</span>
+              </button>
             )}
           </div>
         </div>
@@ -359,23 +428,40 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
 
       {subTab === 'main' ? (
         <div className="space-y-3">
-          <div className="flex flex-wrap gap-3 text-[11px] text-slate-400">
-            <span className="flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Possédé
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-slate-700" /> Manquant
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" /> Prêté
-            </span>
-            <span className="flex items-center gap-1">
-              <Star className="h-3 w-3 text-yellow-400 fill-yellow-400" /> Collector
-            </span>
-            {isParent && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-3 text-[11px] text-slate-400">
               <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm bg-purple-500" /> Cadeau secret
+                <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Possédé
               </span>
+              <span className="flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-sm bg-slate-700" /> Manquant
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" /> Prêté
+              </span>
+              <span className="flex items-center gap-1">
+                <Star className="h-3 w-3 text-yellow-400 fill-yellow-400" /> Collector
+              </span>
+              {isParent && (
+                <span className="flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-purple-500" /> Secret
+                </span>
+              )}
+            </div>
+
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setGridMode(gridMode === 'toggle' ? 'options' : 'toggle')}
+                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
+                  gridMode === 'options'
+                    ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                    : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white'
+                }`}
+              >
+                <SlidersHorizontal className="h-3 w-3" />
+                <span>{gridMode === 'options' ? 'Mode Options (actif)' : 'Mode Options'}</span>
+              </button>
             )}
           </div>
 
@@ -396,15 +482,23 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                 colorClass = 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200';
               }
 
+              const optionsDisabled = gridMode === 'options' && (!vol || vol.id < 0);
+
               return (
                 <div key={num} className="relative">
                   <button
                     type="button"
-                    disabled={!canEdit}
-                    onClick={() => handleToggleVolume(num)}
-                    className={`w-full aspect-square rounded-xl border flex flex-col items-center justify-center text-sm font-bold transition-colors ${colorClass} ${
-                      canEdit ? 'cursor-pointer' : 'cursor-default'
-                    }`}
+                    disabled={!canEdit || optionsDisabled}
+                    onClick={() => {
+                      if (gridMode === 'options' && vol && vol.id > 0) {
+                        openVolumeOptions(vol);
+                      } else {
+                        void handleToggleVolume(num);
+                      }
+                    }}
+                    className={`w-full min-h-11 aspect-square rounded-xl border flex flex-col items-center justify-center text-sm font-bold transition-all active:scale-95 ${colorClass} ${
+                      canEdit && !optionsDisabled ? 'cursor-pointer' : 'cursor-default opacity-80'
+                    } ${gridMode === 'options' && vol && vol.id > 0 ? 'ring-1 ring-amber-400/40' : ''}`}
                   >
                     <span>{num}</span>
                     {isDouble && (
@@ -416,17 +510,6 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
 
                   {isCollector && (
                     <Star className="h-3 w-3 text-yellow-400 fill-yellow-400 absolute top-1 left-1 pointer-events-none" />
-                  )}
-
-                  {canEdit && vol && (
-                    <button
-                      type="button"
-                      onClick={() => openVolumeOptions(vol)}
-                      title="Options du tome"
-                      className="absolute bottom-0.5 right-0.5 rounded px-1 text-[10px] text-slate-300/80 hover:bg-slate-800 cursor-pointer"
-                    >
-                      •••
-                    </button>
                   )}
                 </div>
               );
@@ -582,6 +665,18 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
           </form>
         </div>
       )}
+
+      {showDeleteConfirm && (
+        <ConfirmModal
+          title="Retirer cette série ?"
+          message={`« ${series.titleFr} » et ses tomes associés seront retirés de cette bibliothèque.`}
+          confirmLabel="Retirer"
+          onConfirm={confirmDeleteSeries}
+          onCancel={() => setShowDeleteConfirm(false)}
+        />
+      )}
+
+      <ToastBanner toast={toast} />
     </div>
   );
 }
