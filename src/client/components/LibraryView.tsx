@@ -46,6 +46,7 @@ export function LibraryView({
 
   const [filterMode, setFilterMode] = useState<'all' | 'to_read' | 'incomplete'>('all');
   const [locationFilter, setLocationFilter] = useState<'ALL' | SeriesLocation>('ALL');
+  const [sortBy, setSortBy] = useState<'title' | 'unread' | 'rating' | 'volumes'>('title');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -184,17 +185,32 @@ export function LibraryView({
   const hasActiveFilters =
     filterMode !== 'all' || locationFilter !== 'ALL' || search.trim().length > 0;
 
-  const filteredSeries = series.filter((s) => {
-    if (filterMode === 'to_read' && s.maxOwned <= s.lastReadVolume) return false;
-    if (filterMode === 'incomplete' && !s.nextToBuy) return false;
-    if (locationFilter !== 'ALL' && s.location !== locationFilter && s.location !== 'SHARED') {
-      return false;
-    }
-    if (search.trim() && !s.titleFr.toLowerCase().includes(search.trim().toLowerCase())) {
-      return false;
-    }
-    return true;
-  });
+  const filteredSeries = series
+    .filter((s) => {
+      if (filterMode === 'to_read' && s.maxOwned <= s.lastReadVolume) return false;
+      if (filterMode === 'incomplete' && !s.nextToBuy) return false;
+      if (locationFilter !== 'ALL' && s.location !== locationFilter && s.location !== 'SHARED') {
+        return false;
+      }
+      if (search.trim() && !s.titleFr.toLowerCase().includes(search.trim().toLowerCase())) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'unread') {
+        const diff =
+          Math.max(0, b.maxOwned - b.lastReadVolume) - Math.max(0, a.maxOwned - a.lastReadVolume);
+        if (diff !== 0) return diff;
+      } else if (sortBy === 'rating') {
+        const diff = (b.rating ?? 0) - (a.rating ?? 0);
+        if (diff !== 0) return diff;
+      } else if (sortBy === 'volumes') {
+        const diff = b.ownedCount - a.ownedCount;
+        if (diff !== 0) return diff;
+      }
+      return a.titleFr.localeCompare(b.titleFr, 'fr');
+    });
 
   const totalOwnedInView = filteredSeries.reduce((acc, s) => acc + s.ownedCount, 0);
 
@@ -387,20 +403,35 @@ export function LibraryView({
       </div>
 
       {series.length > 0 && (
-        <div className="flex items-center justify-between text-[11px] text-slate-500 px-0.5">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 px-0.5">
           <span>
             {filteredSeries.length} série{filteredSeries.length > 1 ? 's' : ''} •{' '}
             {totalOwnedInView} tome{totalOwnedInView > 1 ? 's' : ''}
           </span>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="text-indigo-400 hover:text-indigo-300 font-medium cursor-pointer"
+          <div className="flex items-center gap-2">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="text-indigo-400 hover:text-indigo-300 font-medium cursor-pointer"
+              >
+                Réinitialiser
+              </button>
+            )}
+            <select
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(e.target.value as 'title' | 'unread' | 'rating' | 'volumes')
+              }
+              aria-label="Trier les séries"
+              className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-300 focus:border-indigo-500 focus:outline-none cursor-pointer"
             >
-              Réinitialiser
-            </button>
-          )}
+              <option value="title">Tri : A–Z</option>
+              <option value="unread">Tri : À lire</option>
+              <option value="rating">Tri : Note ★</option>
+              <option value="volumes">Tri : Nb tomes</option>
+            </select>
+          </div>
         </div>
       )}
 
@@ -644,7 +675,7 @@ export function LibraryView({
       )}
 
       {bagMode && (
-        <div className="fixed bottom-20 inset-x-4 z-30 mx-auto max-w-xl rounded-2xl border border-sky-500/40 bg-slate-900/95 backdrop-blur p-3 shadow-2xl flex flex-wrap items-center justify-between gap-2">
+        <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] inset-x-4 z-30 mx-auto max-w-xl rounded-2xl border border-sky-500/40 bg-slate-900/95 backdrop-blur-md p-3 shadow-2xl shadow-black/50 flex flex-wrap items-center justify-between gap-2 animate-sheet-in">
           <span className="text-xs font-semibold text-sky-200">
             {bagSelectedIds.length} série{bagSelectedIds.length > 1 ? 's' : ''} sélectionnée
             {bagSelectedIds.length > 1 ? 's' : ''}

@@ -1,24 +1,26 @@
 import { useState, type FormEvent } from 'react';
-import { KeyRound, User, X } from 'lucide-react';
+import { KeyRound, LogOut, User, X } from 'lucide-react';
 import type { SafeUser } from '../types';
+import { ModalShell } from './ModalShell';
 
 const AVATAR_COLORS = [
-  '#6366f1',
-  '#10b981',
-  '#f59e0b',
-  '#ec4899',
-  '#06b6d4',
-  '#8b5cf6',
-  '#ef4444',
+  { hex: '#6366f1', label: 'Indigo' },
+  { hex: '#10b981', label: 'Émeraude' },
+  { hex: '#f59e0b', label: 'Ambre' },
+  { hex: '#ec4899', label: 'Rose' },
+  { hex: '#06b6d4', label: 'Cyan' },
+  { hex: '#8b5cf6', label: 'Violet' },
+  { hex: '#ef4444', label: 'Rouge' },
 ];
 
 interface ProfileModalProps {
   user: SafeUser;
   onClose: () => void;
   onUpdated: (updated: SafeUser) => void;
+  onLogout: () => void;
 }
 
-export function ProfileModal({ user, onClose, onUpdated }: ProfileModalProps) {
+export function ProfileModal({ user, onClose, onUpdated, onLogout }: ProfileModalProps) {
   const [displayName, setDisplayName] = useState(user.displayName);
   const [avatarColor, setAvatarColor] = useState(user.avatarColor);
   const [password, setPassword] = useState('');
@@ -54,86 +56,118 @@ export function ProfileModal({ user, onClose, onUpdated }: ProfileModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="flex items-center gap-2 text-base font-semibold text-white">
+    <ModalShell onClose={onClose} ariaLabel="Mon profil" maxWidthClass="max-w-sm">
+      <div className="space-y-4">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-white">
             <User className="h-4 w-4 text-indigo-400" />
-            <span>Mon profil (@{user.username})</span>
+            <span>Mon profil</span>
+            <span className="text-xs font-normal text-slate-400">@{user.username}</span>
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+            aria-label="Fermer"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Nom affiché</label>
+            <label htmlFor="profile-displayname" className="block text-xs text-slate-400 mb-1">
+              Nom affiché
+            </label>
             <input
+              id="profile-displayname"
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               required
-              className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1.5">Couleur de l’avatar</label>
-            <div className="flex items-center gap-2">
+            <label className="block text-xs text-slate-400 mb-2">Couleur de l’avatar</label>
+            <div className="flex flex-wrap items-center gap-2.5">
               {AVATAR_COLORS.map((c) => (
                 <button
-                  key={c}
+                  key={c.hex}
                   type="button"
-                  onClick={() => setAvatarColor(c)}
-                  className={`h-7 w-7 rounded-full border-2 transition-transform cursor-pointer ${
-                    avatarColor === c ? 'border-white scale-110' : 'border-transparent opacity-70'
+                  aria-label={`Couleur ${c.label}`}
+                  aria-pressed={avatarColor === c.hex}
+                  onClick={() => setAvatarColor(c.hex)}
+                  className={`h-7 w-7 rounded-full transition-transform cursor-pointer ${
+                    avatarColor === c.hex
+                      ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900 scale-105'
+                      : 'opacity-75 hover:opacity-100'
                   }`}
-                  style={{ backgroundColor: c }}
+                  style={{ backgroundColor: c.hex }}
                 />
               ))}
             </div>
           </div>
 
           <div>
-            <label className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
+            <label
+              htmlFor="profile-password"
+              className="flex items-center gap-1.5 text-xs text-slate-400 mb-1"
+            >
               <KeyRound className="h-3.5 w-3.5" />
               <span>Nouveau mot de passe (optionnel)</span>
             </label>
             <input
+              id="profile-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Laisser vide pour conserver l'actuel"
               minLength={6}
-              className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
             />
           </div>
 
-          {error && <p className="text-xs text-rose-400">{error}</p>}
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"
+            >
+              {error}
+            </div>
+          )}
 
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex gap-2 pt-1">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-700 px-3.5 py-2 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
+              className="flex-1 rounded-xl border border-slate-700 py-2.5 text-xs font-medium text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+              className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 py-2.5 text-xs font-semibold text-white disabled:opacity-50 transition-colors cursor-pointer"
             >
               {saving ? 'Enregistrement...' : 'Enregistrer'}
             </button>
           </div>
         </form>
+
+        <div className="border-t border-slate-800 pt-3">
+          <button
+            type="button"
+            onClick={onLogout}
+            className="w-full flex items-center justify-center gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 hover:bg-rose-500/15 py-2 text-xs font-semibold text-rose-300 transition-colors cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Se déconnecter</span>
+          </button>
+        </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }
+

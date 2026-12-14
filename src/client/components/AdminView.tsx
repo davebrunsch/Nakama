@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { BarChart3, Download, LogOut, Pencil, Plus, Shield, Trash2, X } from 'lucide-react';
 import type { SafeUser, UserRole } from '../types';
+import { ConfirmModal } from './ConfirmModal';
 import { ModalShell } from './ModalShell';
 
 interface FamilyStats {
@@ -37,6 +38,7 @@ export function AdminView() {
   const [family, setFamily] = useState<SafeUser[]>([]);
   const [stats, setStats] = useState<FamilyStats | null>(null);
   const [adminMsg, setAdminMsg] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [deletingUser, setDeletingUser] = useState<SafeUser | null>(null);
 
   const [newUsername, setNewUsername] = useState('');
   const [newDisplayName, setNewDisplayName] = useState('');
@@ -83,11 +85,11 @@ export function AdminView() {
     }
   }
 
-  async function handleDeleteUser(member: SafeUser) {
+  async function confirmDeleteUser() {
+    if (!deletingUser) return;
+    const member = deletingUser;
+    setDeletingUser(null);
     setAdminMsg(null);
-    if (!window.confirm(`Supprimer le compte de ${member.displayName} et toute sa bibliothèque ?`)) {
-      return;
-    }
     const res = await fetch(`/api/users/${member.id}`, { method: 'DELETE' });
     const data = (await res.json()) as { error?: string };
     if (!res.ok) {
@@ -297,15 +299,17 @@ export function AdminView() {
                   type="button"
                   onClick={() => void handleRevokeSessions(member)}
                   title="Déconnecter tous les appareils"
-                  className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-amber-300 cursor-pointer"
+                  aria-label={`Déconnecter les appareils de ${member.displayName}`}
+                  className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-amber-300 transition-colors cursor-pointer"
                 >
                   <LogOut className="h-3 w-3" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleDeleteUser(member)}
+                  onClick={() => setDeletingUser(member)}
                   title="Supprimer le compte"
-                  className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400 cursor-pointer"
+                  aria-label={`Supprimer le compte de ${member.displayName}`}
+                  className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400 transition-colors cursor-pointer"
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
@@ -505,6 +509,16 @@ export function AdminView() {
             </div>
           </form>
         </ModalShell>
+      )}
+
+      {deletingUser && (
+        <ConfirmModal
+          title={`Supprimer ${deletingUser.displayName} ?`}
+          message={`Le compte @${deletingUser.username} et toute sa bibliothèque associée seront définitivement supprimés.`}
+          confirmLabel="Supprimer"
+          onConfirm={() => void confirmDeleteUser()}
+          onCancel={() => setDeletingUser(null)}
+        />
       )}
     </section>
   );

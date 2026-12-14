@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   BookOpen,
+  ChevronDown,
   Gift,
-  LogOut,
   ScanBarcode,
   Shield,
 } from 'lucide-react';
@@ -13,8 +13,11 @@ import { LibraryView } from './LibraryView';
 import { LoansView } from './LoansView';
 import { NakamaLogo } from './NakamaLogo';
 import { ProfileModal } from './ProfileModal';
-import { ScannerView } from './ScannerView';
 import { ShoppingView } from './ShoppingView';
+
+const ScannerView = lazy(() =>
+  import('./ScannerView').then((m) => ({ default: m.ScannerView })),
+);
 
 interface MobileShellProps {
   user: SafeUser;
@@ -105,43 +108,41 @@ export function MobileShell({ user, onUserUpdated, onLogout }: MobileShellProps)
 
   return (
     <div className="min-h-screen bg-slate-950 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
-      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3">
+      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md px-4 pt-[calc(0.65rem+env(safe-area-inset-top))] pb-2.5">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setShowProfile(true)}
-            className="flex items-center gap-2.5 min-w-0 text-left rounded-xl px-1.5 py-1 -ml-1.5 hover:bg-slate-900 transition-colors cursor-pointer"
-            title="Modifier mon profil"
+            onClick={() => handleTabChange('library')}
+            className="flex items-center gap-2.5 text-left cursor-pointer group"
           >
-            <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ring-2 ring-white/10 shadow-sm"
-              style={{ backgroundColor: user.avatarColor }}
-              aria-hidden="true"
-            >
-              {user.displayName.slice(0, 1).toUpperCase()}
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 border border-slate-800 group-hover:border-indigo-500/40 transition-colors">
+              <NakamaLogo className="h-5 w-5" />
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-sm text-white truncate">{user.displayName}</span>
-                <span className="rounded-full bg-slate-800/90 border border-slate-700/60 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-slate-300 shrink-0">
-                  {user.role === 'PARENT' ? 'Parent' : 'Enfant'}
-                </span>
-              </div>
-              <p className="flex items-center gap-1 text-xs text-slate-400">
-                <NakamaLogo className="h-3.5 w-3.5 shrink-0" />
-                <span className="font-display font-semibold tracking-tight text-slate-300">Nakama</span>
-              </p>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-display text-base font-bold tracking-tight text-white">
+                Nakama
+              </span>
+              <span className="text-[11px] font-medium text-amber-200/65 tracking-widest">
+                仲間
+              </span>
             </div>
           </button>
 
           <button
             type="button"
-            onClick={onLogout}
-            aria-label="Se déconnecter"
-            className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors active:scale-95 cursor-pointer shrink-0"
+            onClick={() => setShowProfile(true)}
+            title="Mon profil et déconnexion"
+            className="flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/80 pl-1.5 pr-2.5 py-1 hover:border-slate-700 hover:bg-slate-900 transition-colors active:scale-95 cursor-pointer max-w-[60%]"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Quitter</span>
+            <div
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ring-1 ring-white/15"
+              style={{ backgroundColor: user.avatarColor }}
+              aria-hidden="true"
+            >
+              {user.displayName.slice(0, 1).toUpperCase()}
+            </div>
+            <span className="font-medium text-xs text-slate-200 truncate">{user.displayName}</span>
+            <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
           </button>
         </div>
       </header>
@@ -155,7 +156,18 @@ export function MobileShell({ user, onUserUpdated, onLogout }: MobileShellProps)
           />
         )}
 
-        {activeTab === 'scanner' && <ScannerView currentUser={user} />}
+        {activeTab === 'scanner' && (
+          <Suspense
+            fallback={
+              <div className="space-y-4 animate-pulse">
+                <div className="h-11 w-full rounded-xl bg-slate-900 border border-slate-800" />
+                <div className="h-44 w-full rounded-2xl bg-slate-900/70 border border-slate-800" />
+              </div>
+            }
+          >
+            <ScannerView currentUser={user} />
+          </Suspense>
+        )}
 
         {activeTab === 'loans' && <LoansView onLoansUpdated={refreshOverdueCount} />}
 
@@ -204,6 +216,7 @@ export function MobileShell({ user, onUserUpdated, onLogout }: MobileShellProps)
           user={user}
           onClose={() => setShowProfile(false)}
           onUpdated={onUserUpdated}
+          onLogout={onLogout}
         />
       )}
     </div>

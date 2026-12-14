@@ -152,22 +152,33 @@ export function SharePublicPage({ token }: { token: string }) {
 
   return (
     <main className="min-h-screen bg-slate-950 pb-12">
-      <header className="border-b border-slate-800 bg-slate-900/70 px-4 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-5">
-        <div className="mx-auto max-w-xl space-y-2">
+      <header className="relative overflow-hidden border-b border-slate-800/80 bg-slate-900 px-4 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-6">
+        <img
+          src="/login-hero.webp"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_62%] opacity-35"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-slate-950/50"
+        />
+        <div className="relative mx-auto max-w-xl space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/15 border border-purple-500/25 px-2.5 py-0.5 text-[11px] font-semibold text-purple-300">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/20 border border-purple-400/30 backdrop-blur-sm px-2.5 py-0.5 text-[11px] font-semibold text-purple-200">
               <Gift className="h-3 w-3" />
               <span>{data.label}</span>
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-slate-400">
+            <div className="flex items-center gap-1.5 text-xs text-slate-300">
               <NakamaLogo className="h-4 w-4" />
-              <span className="font-display font-semibold text-slate-300">Nakama</span>
+              <span className="font-display font-semibold text-white">Nakama</span>
+              <span className="text-[10px] text-amber-200/75 tracking-widest">仲間</span>
             </div>
           </div>
-          <h1 className="text-xl font-bold text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
             Idées cadeaux pour {data.childName}
           </h1>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed">
             Cliquez sur « Je m&apos;en occupe ! » pour réserver un cadeau et éviter les doublons en famille.
           </p>
         </div>
