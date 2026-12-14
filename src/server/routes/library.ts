@@ -73,6 +73,7 @@ const createVolumeSchema = z.object({
 
 const updateVolumeSchema = z.object({
   status: z.enum(['OWNED', 'MISSING', 'LOANED']).optional(),
+  isRead: z.boolean().optional(),
   editionVariant: z.enum(['CLASSIC', 'COLLECTOR', 'PERFECT', 'DOUBLE']).optional(),
   wantedAsCollector: z.boolean().optional(),
   volumeNumberEnd: z.number().int().min(0).max(500).nullable().optional(),
@@ -463,6 +464,28 @@ libraryRoutes.patch('/series/:childSeriesId', async (c) => {
   }
 
   await db.update(childSeries).set(parsed.data).where(eq(childSeries.id, childSeriesId));
+
+  if (parsed.data.lastReadVolume !== undefined) {
+    const mainVols = await db
+      .select({ id: volumes.id, volumeNumber: volumes.volumeNumber })
+      .from(volumes)
+      .where(and(eq(volumes.childSeriesId, childSeriesId), eq(volumes.category, 'MAIN')));
+
+    const toMarkRead = mainVols
+      .filter((v) => v.volumeNumber <= parsed.data.lastReadVolume!)
+      .map((v) => v.id);
+    const toMarkUnread = mainVols
+      .filter((v) => v.volumeNumber > parsed.data.lastReadVolume!)
+      .map((v) => v.id);
+
+    if (toMarkRead.length > 0) {
+      await db.update(volumes).set({ isRead: true }).where(inArray(volumes.id, toMarkRead));
+    }
+    if (toMarkUnread.length > 0) {
+      await db.update(volumes).set({ isRead: false }).where(inArray(volumes.id, toMarkUnread));
+    }
+  }
+
   return c.json({ ok: true });
 });
 
@@ -612,9 +635,26 @@ libraryRoutes.post('/series/:childSeriesId/toggle-volume', async (c) => {
     if (covering.status === 'LOANED') {
       return c.json({ error: 'Ce tome est actuellement prêté' }, 409);
     }
-    const nextStatus = covering.status === 'OWNED' ? 'MISSING' : 'OWNED';
-    await db.update(volumes).set({ status: nextStatus }).where(eq(volumes.id, covering.id));
-    return c.json({ status: nextStatus, volumeId: covering.id });
+
+    let nextStatus: 'OWNED' | 'MISSING';
+    let nextIsRead: boolean;
+
+    if (covering.status === 'MISSING') {
+      nextStatus = 'OWNED';
+      nextIsRead = false;
+    } else if (!covering.isRead) {
+      nextStatus = 'OWNED';
+      nextIsRead = true;
+    } else {
+      nextStatus = 'MISSING';
+      nextIsRead = false;
+    }
+
+    await db
+      .update(volumes)
+      .set({ status: nextStatus, isRead: nextIsRead })
+      .where(eq(volumes.id, covering.id));
+    return c.json({ status: nextStatus, isRead: nextIsRead, volumeId: covering.id });
   }
 
   const editionVariant =
@@ -630,9 +670,10 @@ libraryRoutes.post('/series/:childSeriesId/toggle-volume', async (c) => {
     volumeNumber: parsed.data.volumeNumber,
     editionVariant,
     status: 'OWNED',
+    isRead: false,
   });
 
-  return c.json({ status: 'OWNED', volumeId: inserted.insertId });
+  return c.json({ status: 'OWNED', isRead: false, volumeId: inserted.insertId });
 });
 
 libraryRoutes.post('/series/:childSeriesId/volumes', async (c) => {

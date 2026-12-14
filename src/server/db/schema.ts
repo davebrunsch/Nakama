@@ -86,6 +86,7 @@ export const volumes = mysqlTable(
     coverUrl: varchar('cover_url', { length: 512 }),
     notes: text('notes'),
     status: mysqlEnum('status', ['OWNED', 'MISSING', 'LOANED']).notNull().default('MISSING'),
+    isRead: boolean('is_read').notNull().default(false),
     loanedToUserId: int('loaned_to_user_id').references(() => users.id, { onDelete: 'set null' }),
     loanedToName: varchar('loaned_to_name', { length: 120 }),
     loanedAt: datetime('loaned_at'),

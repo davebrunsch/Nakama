@@ -23,10 +23,9 @@ export const safeHttpUrlSchema = z
 
 export type VolumeRow = typeof volumes.$inferSelect;
 
-export function findCoveringVolume(
-  seriesVolumes: Array<Pick<VolumeRow, 'id' | 'category' | 'volumeNumber' | 'volumeNumberEnd' | 'status' | 'secretGiftStatus' | 'secretBoughtByUserId' | 'editionVariant' | 'wantedAsCollector'>>,
-  targetVolume: number,
-) {
+export function findCoveringVolume<
+  T extends Pick<VolumeRow, 'category' | 'volumeNumber' | 'volumeNumberEnd'>,
+>(seriesVolumes: T[], targetVolume: number): T | undefined {
   return seriesVolumes.find((v) => {
     if (v.category !== 'MAIN') return false;
     const end = v.volumeNumberEnd && v.volumeNumberEnd >= v.volumeNumber ? v.volumeNumberEnd : v.volumeNumber;

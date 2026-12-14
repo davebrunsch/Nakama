@@ -66,6 +66,7 @@ export interface VolumeItem {
   coverUrl: string | null;
   notes: string | null;
   status: VolumeStatus;
+  isRead?: boolean;
   loanedToUserId: number | null;
   loanedToName: string | null;
   loanedAt: string | null;

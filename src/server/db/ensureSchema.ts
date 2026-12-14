@@ -97,6 +97,19 @@ export async function ensureSchema(): Promise<void> {
     if (!(await columnExists(pool, 'child_series', 'review'))) {
       await pool.query(`ALTER TABLE child_series ADD COLUMN review TEXT NULL AFTER rating`);
     }
+    if (!(await columnExists(pool, 'volumes', 'is_read'))) {
+      await pool.query(
+        `ALTER TABLE volumes ADD COLUMN is_read TINYINT(1) NOT NULL DEFAULT 0 AFTER status`,
+      );
+      await pool.query(`
+        UPDATE volumes v
+        INNER JOIN child_series cs ON cs.id = v.child_series_id
+        SET v.is_read = 1
+        WHERE v.category = 'MAIN'
+          AND cs.last_read_volume > 0
+          AND v.volume_number <= cs.last_read_volume
+      `);
+    }
 
     if (!(await indexExists(pool, 'volumes', 'idx_volumes_isbn13'))) {
       await pool.query(`CREATE INDEX idx_volumes_isbn13 ON volumes (isbn13)`);

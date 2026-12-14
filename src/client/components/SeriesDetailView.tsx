@@ -182,7 +182,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
   }, [loadDetail]);
 
   async function handleToggleVolume(num: number) {
-    if (!canEdit || !series) return;
+    if (!canEdit) return;
 
     const existing = volumes.find((v) => v.category === 'MAIN' && v.volumeNumber === num);
     if (existing?.status === 'LOANED') {
@@ -190,34 +190,27 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
       return;
     }
 
-    // Cycle step 2: Possédé (vert) -> Lu (bleu)
-    if (existing?.status === 'OWNED' && num > series.lastReadVolume) {
-      setSeries({ ...series, lastReadVolume: num });
-      const res = await fetch(`/api/library/series/${childSeriesId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lastReadVolume: num }),
-      });
-      if (!res.ok) {
-        await loadDetail();
-        showToast('Impossible de mettre à jour la lecture', 'error');
-      }
-      return;
-    }
+    // Optimistic 3-state cycle on this volume only:
+    // MISSING -> OWNED (vert) -> OWNED + isRead (bleu) -> MISSING (gris)
+    let nextStatus: 'OWNED' | 'MISSING';
+    let nextIsRead: boolean;
 
-    // Cycle step 3: Lu (bleu) -> Manquant (gris)
-    // OR Cycle step 1: Manquant (gris) -> Possédé (vert)
-    const nextStatus = existing?.status === 'OWNED' ? 'MISSING' : 'OWNED';
-    const shouldDecrementRead = nextStatus === 'MISSING' && num === series.lastReadVolume;
-    const nextLastRead = shouldDecrementRead ? Math.max(0, num - 1) : series.lastReadVolume;
-
-    if (shouldDecrementRead) {
-      setSeries({ ...series, lastReadVolume: nextLastRead });
+    if (!existing || existing.status === 'MISSING') {
+      nextStatus = 'OWNED';
+      nextIsRead = false;
+    } else if (!existing.isRead) {
+      nextStatus = 'OWNED';
+      nextIsRead = true;
+    } else {
+      nextStatus = 'MISSING';
+      nextIsRead = false;
     }
 
     if (existing) {
       setVolumes((prev) =>
-        prev.map((v) => (v.id === existing.id ? { ...v, status: nextStatus } : v)),
+        prev.map((v) =>
+          v.id === existing.id ? { ...v, status: nextStatus, isRead: nextIsRead } : v,
+        ),
       );
     } else {
       setVolumes((prev) => [
@@ -235,6 +228,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
           coverUrl: null,
           notes: null,
           status: 'OWNED',
+          isRead: false,
           loanedToUserId: null,
           loanedToName: null,
           loanedAt: null,
@@ -242,26 +236,12 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
       ]);
     }
 
-    const requests: Array<Promise<Response>> = [
-      fetch(`/api/library/series/${childSeriesId}/toggle-volume`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ volumeNumber: num }),
-      }),
-    ];
-
-    if (shouldDecrementRead) {
-      requests.push(
-        fetch(`/api/library/series/${childSeriesId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ lastReadVolume: nextLastRead }),
-        }),
-      );
-    }
-
-    const [toggleRes] = await Promise.all(requests);
-    if (toggleRes.ok) {
+    const res = await fetch(`/api/library/series/${childSeriesId}/toggle-volume`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ volumeNumber: num }),
+    });
+    if (res.ok) {
       await loadDetail();
     } else {
       await loadDetail();
@@ -296,11 +276,17 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
     if (!canEdit || !series) return;
     const clamped = Math.max(0, nextVal);
     setSeries({ ...series, lastReadVolume: clamped });
+    setVolumes((prev) =>
+      prev.map((v) =>
+        v.category === 'MAIN' ? { ...v, isRead: v.volumeNumber <= clamped } : v,
+      ),
+    );
     await fetch(`/api/library/series/${childSeriesId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ lastReadVolume: clamped }),
     });
+    await loadDetail();
   }
 
   async function handleUpdateTotalFr(nextVal: number) {
@@ -804,7 +790,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
               const vol = volumeByNumber.get(num);
               const status = vol?.status ?? 'MISSING';
               const isSecret = isParent && vol?.secretGiftStatus === 'BOUGHT_SECRET';
-              const isRead = status === 'OWNED' && num <= series.lastReadVolume;
+              const isRead = status === 'OWNED' && Boolean(vol?.isRead);
               const isCollector = vol?.editionVariant === 'COLLECTOR';
               const isDouble = Boolean(vol?.volumeNumberEnd && vol.volumeNumberEnd > vol.volumeNumber);
 
