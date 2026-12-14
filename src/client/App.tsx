@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AuthScreen } from './components/AuthScreen';
 import { MobileShell } from './components/MobileShell';
 import { NakamaLogo } from './components/NakamaLogo';
+import { SharePublicPage } from './components/SharePublicPage';
 import type { SafeUser } from './types';
 
 interface SetupStatus {
@@ -9,7 +10,7 @@ interface SetupStatus {
   needsSetup: boolean;
 }
 
-export function App() {
+function AuthenticatedApp() {
   const [user, setUser] = useState<SafeUser | null>(null);
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -65,4 +66,17 @@ export function App() {
   }
 
   return <MobileShell user={user} onLogout={handleLogout} />;
+}
+
+export function App() {
+  const shareMatch =
+    typeof window !== 'undefined'
+      ? window.location.pathname.match(/^\/share\/([a-f0-9]+)$/i)
+      : null;
+
+  if (shareMatch?.[1]) {
+    return <SharePublicPage token={shareMatch[1]} />;
+  }
+
+  return <AuthenticatedApp />;
 }

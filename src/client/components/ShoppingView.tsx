@@ -7,6 +7,7 @@ import {
   Home,
   Lock,
   Plus,
+  Share2,
   ShoppingBag,
   Sparkles,
   Trash2,
@@ -21,7 +22,17 @@ import {
   type SeriesLocation,
   type TrackedEdition,
 } from '../types';
+import { ShareModal } from './ShareModal';
 import { ToastBanner, type ToastMessage } from './Toast';
+
+interface GiftReservation {
+  id: number;
+  itemType: 'VOLUME' | 'WISHLIST';
+  childSeriesId: number | null;
+  volumeNumber: number | null;
+  wishlistItemId: number | null;
+  reservedByName: string;
+}
 
 interface ToBuyItem {
   childSeriesId: number;
@@ -89,6 +100,8 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
   const [toBuyItems, setToBuyItems] = useState<ToBuyItem[]>([]);
   const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
   const [memoChars, setMemoChars] = useState<MemoCharItem[]>([]);
+  const [reservations, setReservations] = useState<GiftReservation[]>([]);
+  const [showShareModal, setShowShareModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -119,10 +132,14 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
         fetch('/api/library/children'),
       ];
       if (isParent) {
-        requests.push(fetch('/api/gifts/to-buy'), fetch('/api/gifts/memo'));
+        requests.push(
+          fetch('/api/gifts/to-buy'),
+          fetch('/api/gifts/memo'),
+          fetch('/api/share/reservations'),
+        );
       }
 
-      const [wishRes, childRes, buyRes, memoRes] = await Promise.all(requests);
+      const [wishRes, childRes, buyRes, memoRes, resRes] = await Promise.all(requests);
 
       if (wishRes.ok) {
         const wData = (await wishRes.json()) as { items: WishlistItem[] };
@@ -142,6 +159,10 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
       if (memoRes?.ok) {
         const mData = (await memoRes.json()) as { memo: MemoCharItem[] };
         setMemoChars(mData.memo);
+      }
+      if (resRes?.ok) {
+        const rData = (await resRes.json()) as { reservations: GiftReservation[] };
+        setReservations(rData.reservations);
       }
     } finally {
       setLoading(false);
@@ -388,6 +409,14 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
             <span>{c.displayName}</span>
           </button>
         ))}
+
+        <button
+          onClick={() => setShowShareModal(true)}
+          className="ml-auto flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 shrink-0 hover:bg-emerald-500/25 cursor-pointer"
+        >
+          <Share2 className="h-3.5 w-3.5" />
+          <span>Partager</span>
+        </button>
       </div>
 
       <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-800 bg-slate-900 p-1">
@@ -501,6 +530,20 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
                         </span>
                       </div>
                     )}
+                    {(() => {
+                      const res = reservations.find(
+                        (r) =>
+                          r.itemType === 'VOLUME' &&
+                          r.childSeriesId === item.childSeriesId &&
+                          r.volumeNumber === item.volumeNumber,
+                      );
+                      return res ? (
+                        <div className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                          <Gift className="h-2.5 w-2.5" />
+                          <span>Réservé par {res.reservedByName}</span>
+                        </div>
+                      ) : null;
+                    })()}
                   </div>
 
                   <div className="flex flex-col gap-1.5 shrink-0">
@@ -583,6 +626,16 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
                               <Lock className="h-2.5 w-2.5" /> Secret
                             </span>
                           )}
+                          {(() => {
+                            const res = reservations.find(
+                              (r) => r.itemType === 'WISHLIST' && r.wishlistItemId === w.id,
+                            );
+                            return res ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                                <Gift className="h-2.5 w-2.5" /> Réservé par {res.reservedByName}
+                              </span>
+                            ) : null;
+                          })()}
                         </div>
                         <div className="text-[11px] text-slate-400">
                           Pour <strong>{w.childDisplayName}</strong>
@@ -765,6 +818,17 @@ export function ShoppingView({ currentUser }: { currentUser: SafeUser }) {
             </button>
           </form>
         </div>
+      )}
+
+      {showShareModal && (
+        <ShareModal
+          childrenList={children}
+          onClose={() => {
+            setShowShareModal(false);
+            void loadAll();
+          }}
+          onToast={showToast}
+        />
       )}
 
       <ToastBanner toast={toast} />

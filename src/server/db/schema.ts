@@ -165,5 +165,67 @@ export const wishlistItems = mysqlTable(
   ],
 );
 
+export const shareLinks = mysqlTable(
+  'share_links',
+  {
+    id: int('id').autoincrement().primaryKey(),
+    token: varchar('token', { length: 64 }).notNull().unique(),
+    childId: int('child_id').notNull(),
+    createdByParentId: int('created_by_parent_id').notNull(),
+    label: varchar('label', { length: 120 }).notNull(),
+    expiresAt: datetime('expires_at').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'fk_share_child',
+      columns: [table.childId],
+      foreignColumns: [users.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'fk_share_parent',
+      columns: [table.createdByParentId],
+      foreignColumns: [users.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const giftReservations = mysqlTable(
+  'gift_reservations',
+  {
+    id: int('id').autoincrement().primaryKey(),
+    shareLinkId: int('share_link_id').notNull(),
+    childId: int('child_id').notNull(),
+    itemType: mysqlEnum('item_type', ['VOLUME', 'WISHLIST']).notNull(),
+    childSeriesId: int('child_series_id'),
+    volumeNumber: int('volume_number'),
+    wishlistItemId: int('wishlist_item_id'),
+    reservedByName: varchar('reserved_by_name', { length: 120 }).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'fk_res_share',
+      columns: [table.shareLinkId],
+      foreignColumns: [shareLinks.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'fk_res_child',
+      columns: [table.childId],
+      foreignColumns: [users.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'fk_res_series',
+      columns: [table.childSeriesId],
+      foreignColumns: [childSeries.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'fk_res_wishlist',
+      columns: [table.wishlistItemId],
+      foreignColumns: [wishlistItems.id],
+    }).onDelete('cascade'),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type UserRole = User['role'];
