@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkDbConnection } from './db';
 import { authRoutes } from './routes/auth';
+import { catalogRoutes } from './routes/catalog';
+import { libraryRoutes } from './routes/library';
 import { userRoutes } from './routes/users';
 
 const app = new Hono();
@@ -23,6 +25,8 @@ app.get('/api/health', async (c) => {
 
 app.route('/api/auth', authRoutes);
 app.route('/api/users', userRoutes);
+app.route('/api/catalog', catalogRoutes);
+app.route('/api/library', libraryRoutes);
 
 app.use('/*', serveStatic({ root: './dist/client' }));
 

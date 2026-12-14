@@ -9,3 +9,75 @@ export interface SafeUser {
 }
 
 export type TabId = 'library' | 'scanner' | 'loans' | 'shopping' | 'family';
+
+export type TrackedEdition = 'CLASSIC' | 'PERFECT' | 'DOUBLE' | 'COLOSSAL';
+export type EditionVariant = 'CLASSIC' | 'COLLECTOR' | 'PERFECT' | 'DOUBLE';
+export type VolumeCategory = 'MAIN' | 'SPINOFF' | 'GUIDEBOOK' | 'NOVEL' | 'BOXSET';
+export type VolumeStatus = 'OWNED' | 'MISSING' | 'LOANED';
+
+export interface ChildProfile {
+  id: number;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  avatarColor: string;
+  isOwn: boolean;
+  canEdit: boolean;
+}
+
+export interface LibrarySeriesItem {
+  id: number;
+  childId: number;
+  seriesCatalogId: number;
+  trackedEdition: TrackedEdition;
+  totalVolumesEditionFr: number;
+  lastReadVolume: number;
+  trackingStatus: 'ACTIVE' | 'PAUSED' | 'COMPLETED';
+  titleFr: string;
+  titleOriginal: string | null;
+  synopsis?: string | null;
+  coverUrl: string | null;
+  statusFr: 'ONGOING' | 'FINISHED';
+  publisherFr: string | null;
+  ownedCount: number;
+  maxOwned: number;
+  nextToBuy: number | null;
+  spinoffCount?: number;
+}
+
+export interface VolumeItem {
+  id: number;
+  childSeriesId: number;
+  category: VolumeCategory;
+  volumeNumber: number;
+  volumeNumberEnd: number | null;
+  editionVariant: EditionVariant;
+  wantedAsCollector: boolean;
+  customTitle: string | null;
+  isbn13: string | null;
+  coverUrl: string | null;
+  notes: string | null;
+  status: VolumeStatus;
+  loanedToUserId: number | null;
+  loanedToName: string | null;
+  loanedAt: string | null;
+  secretGiftStatus?: 'NONE' | 'SPOTTED' | 'BOUGHT_SECRET';
+  secretBoughtByUserId?: number | null;
+}
+
+export interface AniListSearchResult {
+  anilistId: number;
+  titleFr: string;
+  titleOriginal: string | null;
+  synopsis: string | null;
+  coverUrl: string | null;
+  statusFr: 'ONGOING' | 'FINISHED';
+  volumes: number | null;
+}
+
+export const EDITION_LABELS: Record<TrackedEdition, string> = {
+  CLASSIC: 'Classique',
+  PERFECT: 'Perfect / Prestige',
+  DOUBLE: 'Double / Omnibus',
+  COLOSSAL: 'Colossale',
+};

@@ -9,6 +9,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { SafeUser, TabId, UserRole } from '../types';
+import { LibraryView } from './LibraryView';
 
 interface MobileShellProps {
   user: SafeUser;
@@ -103,14 +104,7 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
       </header>
 
       <main className="mx-auto max-w-2xl p-4">
-        {activeTab === 'library' && (
-          <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-            <h2 className="text-base font-semibold text-white">Bibliothèque Manga</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Phase 2 : ajout de séries via AniList, choix d&apos;édition et grille des tomes.
-            </p>
-          </section>
-        )}
+        {activeTab === 'library' && <LibraryView currentUser={user} />}
 
         {activeTab === 'scanner' && (
           <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">

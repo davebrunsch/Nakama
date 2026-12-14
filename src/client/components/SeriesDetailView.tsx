@@ -1,0 +1,587 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  ArrowLeft,
+  BookMarked,
+  Check,
+  Minus,
+  Plus,
+  Sparkles,
+  Star,
+  Trash2,
+} from 'lucide-react';
+import {
+  EDITION_LABELS,
+  type EditionVariant,
+  type LibrarySeriesItem,
+  type VolumeCategory,
+  type VolumeItem,
+} from '../types';
+
+interface SeriesDetailViewProps {
+  childSeriesId: number;
+  isParent: boolean;
+  onBack: () => void;
+}
+
+export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDetailViewProps) {
+  const [series, setSeries] = useState<LibrarySeriesItem | null>(null);
+  const [volumes, setVolumes] = useState<VolumeItem[]>([]);
+  const [canEdit, setCanEdit] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [subTab, setSubTab] = useState<'main' | 'spinoff'>('main');
+
+  const [batchUpTo, setBatchUpTo] = useState('');
+  const [editingVolume, setEditingVolume] = useState<VolumeItem | null>(null);
+  const [editVariant, setEditVariant] = useState<EditionVariant>('CLASSIC');
+  const [editWantedCollector, setEditWantedCollector] = useState(false);
+  const [editEndNum, setEditEndNum] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+
+  const [spinoffTitle, setSpinoffTitle] = useState('');
+  const [spinoffCat, setSpinoffCat] = useState<VolumeCategory>('SPINOFF');
+  const [spinoffNum, setSpinoffNum] = useState('0');
+
+  const loadDetail = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/library/series/${childSeriesId}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        canEdit: boolean;
+        series: LibrarySeriesItem;
+        volumes: VolumeItem[];
+      };
+      setCanEdit(data.canEdit);
+      setSeries(data.series);
+      setVolumes(data.volumes);
+    } finally {
+      setLoading(false);
+    }
+  }, [childSeriesId]);
+
+  useEffect(() => {
+    void loadDetail();
+  }, [loadDetail]);
+
+  async function handleToggleVolume(num: number) {
+    if (!canEdit) return;
+    const res = await fetch(`/api/library/series/${childSeriesId}/toggle-volume`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ volumeNumber: num }),
+    });
+    if (res.ok) {
+      await loadDetail();
+    }
+  }
+
+  async function handleBatchOwned(e: FormEvent) {
+    e.preventDefault();
+    const upTo = Number(batchUpTo);
+    if (!upTo || upTo < 1) return;
+    const res = await fetch(`/api/library/series/${childSeriesId}/batch-owned`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ upTo }),
+    });
+    if (res.ok) {
+      setBatchUpTo('');
+      await loadDetail();
+    }
+  }
+
+  async function handleUpdateLastRead(nextVal: number) {
+    if (!canEdit || !series) return;
+    const clamped = Math.max(0, nextVal);
+    setSeries({ ...series, lastReadVolume: clamped });
+    await fetch(`/api/library/series/${childSeriesId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lastReadVolume: clamped }),
+    });
+  }
+
+  async function handleUpdateTotalFr(nextVal: number) {
+    if (!canEdit || !series) return;
+    const clamped = Math.max(0, nextVal);
+    await fetch(`/api/library/series/${childSeriesId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ totalVolumesEditionFr: clamped }),
+    });
+    await loadDetail();
+  }
+
+  async function handleDeleteSeries() {
+    if (!canEdit) return;
+    if (!window.confirm('Supprimer cette série de la bibliothèque ?')) return;
+    const res = await fetch(`/api/library/series/${childSeriesId}`, { method: 'DELETE' });
+    if (res.ok) onBack();
+  }
+
+  function openVolumeOptions(v: VolumeItem) {
+    setEditingVolume(v);
+    setEditVariant(v.editionVariant);
+    setEditWantedCollector(v.wantedAsCollector);
+    setEditEndNum(v.volumeNumberEnd ? String(v.volumeNumberEnd) : '');
+    setEditNotes(v.notes ?? '');
+  }
+
+  async function saveVolumeOptions(e: FormEvent) {
+    e.preventDefault();
+    if (!editingVolume) return;
+    await fetch(`/api/library/volumes/${editingVolume.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        editionVariant: editVariant,
+        wantedAsCollector: editWantedCollector,
+        volumeNumberEnd: editEndNum ? Number(editEndNum) : null,
+        notes: editNotes.trim() || null,
+      }),
+    });
+    setEditingVolume(null);
+    await loadDetail();
+  }
+
+  async function handleAddSpinoff(e: FormEvent) {
+    e.preventDefault();
+    if (!spinoffTitle.trim()) return;
+    const res = await fetch(`/api/library/series/${childSeriesId}/volumes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        category: spinoffCat,
+        volumeNumber: Number(spinoffNum) || 0,
+        customTitle: spinoffTitle.trim(),
+        status: 'OWNED',
+      }),
+    });
+    if (res.ok) {
+      setSpinoffTitle('');
+      await loadDetail();
+    }
+  }
+
+  if (loading || !series) {
+    return (
+      <div className="py-12 text-center text-sm text-slate-400">
+        Chargement de la série...
+      </div>
+    );
+  }
+
+  const mainVolumes = volumes.filter((v) => v.category === 'MAIN');
+  const spinoffVolumes = volumes.filter((v) => v.category !== 'MAIN');
+
+  const volumeByNumber = new Map<number, VolumeItem>();
+  let maxVolInDb = 0;
+  for (const v of mainVolumes) {
+    const end = v.volumeNumberEnd && v.volumeNumberEnd >= v.volumeNumber ? v.volumeNumberEnd : v.volumeNumber;
+    for (let n = v.volumeNumber; n <= end; n++) {
+      volumeByNumber.set(n, v);
+      if (n > maxVolInDb) maxVolInDb = n;
+    }
+  }
+
+  const gridCount = Math.max(series.totalVolumesEditionFr, maxVolInDb, 12);
+  const gridNumbers = Array.from({ length: gridCount }, (_, i) => i + 1);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <button
+          onClick={onBack}
+          className="flex items-center gap-1.5 text-sm font-medium text-slate-300 hover:text-white cursor-pointer"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Retour</span>
+        </button>
+
+        {canEdit && (
+          <button
+            onClick={handleDeleteSeries}
+            className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Retirer</span>
+          </button>
+        )}
+      </div>
+
+      <div className="flex gap-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+        {series.coverUrl ? (
+          <img
+            src={series.coverUrl}
+            alt={series.titleFr}
+            className="h-28 w-20 rounded-xl object-cover shrink-0 bg-slate-800"
+          />
+        ) : (
+          <div className="h-28 w-20 rounded-xl bg-slate-800 shrink-0" />
+        )}
+
+        <div className="min-w-0 flex-1 space-y-2">
+          <div>
+            <h2 className="text-lg font-bold text-white leading-tight">{series.titleFr}</h2>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="rounded-md bg-indigo-500/20 px-2 py-0.5 font-medium text-indigo-300">
+                {EDITION_LABELS[series.trackedEdition]}
+              </span>
+              {series.publisherFr && (
+                <span className="rounded-md bg-slate-800 px-2 py-0.5 text-slate-300">
+                  {series.publisherFr}
+                </span>
+              )}
+              {!canEdit && (
+                <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                  Lecture seule
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
+            <span>
+              <strong className="text-white">{series.ownedCount}</strong> /{' '}
+              {series.totalVolumesEditionFr || '?'} tomes
+            </span>
+            {series.nextToBuy && (
+              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-300">
+                Prochain : T.{series.nextToBuy}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3">
+          <div className="flex items-center gap-2 text-sm text-slate-200">
+            <BookMarked className="h-4 w-4 text-indigo-400" />
+            <span>Dernier tome lu</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {canEdit && (
+              <button
+                onClick={() => handleUpdateLastRead(series.lastReadVolume - 1)}
+                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 cursor-pointer"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <span className="min-w-12 text-center font-mono text-sm font-bold text-white">
+              T.{series.lastReadVolume}
+            </span>
+            {canEdit && (
+              <button
+                onClick={() => handleUpdateLastRead(series.lastReadVolume + 1)}
+                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3">
+          <span className="text-sm text-slate-200">Parus en VF</span>
+          <div className="flex items-center gap-2">
+            {canEdit && (
+              <button
+                onClick={() => handleUpdateTotalFr(series.totalVolumesEditionFr - 1)}
+                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 cursor-pointer"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <span className="min-w-12 text-center font-mono text-sm font-bold text-white">
+              {series.totalVolumesEditionFr}
+            </span>
+            {canEdit && (
+              <button
+                onClick={() => handleUpdateTotalFr(series.totalVolumesEditionFr + 1)}
+                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {canEdit && (
+        <form
+          onSubmit={handleBatchOwned}
+          className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3"
+        >
+          <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" />
+          <span className="text-xs text-slate-300 shrink-0">Saisie express : j&apos;ai du T.1 au</span>
+          <input
+            type="number"
+            min={1}
+            max={500}
+            value={batchUpTo}
+            onChange={(e) => setBatchUpTo(e.target.value)}
+            placeholder="ex: 12"
+            className="w-20 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-sm text-white focus:border-emerald-500 focus:outline-none"
+          />
+          <button
+            type="submit"
+            className="ml-auto flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+          >
+            <Check className="h-3.5 w-3.5" />
+            <span>Valider</span>
+          </button>
+        </form>
+      )}
+
+      <div className="flex gap-2 border-b border-slate-800 pb-2">
+        <button
+          onClick={() => setSubTab('main')}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+            subTab === 'main'
+              ? 'bg-indigo-600 text-white'
+              : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Tomes principaux ({series.ownedCount})
+        </button>
+        <button
+          onClick={() => setSubTab('spinoff')}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+            subTab === 'spinoff'
+              ? 'bg-indigo-600 text-white'
+              : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Hors-séries & Spin-offs ({spinoffVolumes.length})
+        </button>
+      </div>
+
+      {subTab === 'main' ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-3 text-[11px] text-slate-400">
+            <span className="flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Possédé
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-slate-700" /> Manquant
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" /> Prêté
+            </span>
+            <span className="flex items-center gap-1">
+              <Star className="h-3 w-3 text-yellow-400 fill-yellow-400" /> Collector
+            </span>
+            {isParent && (
+              <span className="flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-sm bg-purple-500" /> Cadeau secret
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-5 sm:grid-cols-8 gap-2">
+            {gridNumbers.map((num) => {
+              const vol = volumeByNumber.get(num);
+              const status = vol?.status ?? 'MISSING';
+              const isSecret = isParent && vol?.secretGiftStatus === 'BOUGHT_SECRET';
+              const isCollector = vol?.editionVariant === 'COLLECTOR';
+              const isDouble = Boolean(vol?.volumeNumberEnd && vol.volumeNumberEnd > vol.volumeNumber);
+
+              let colorClass = 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-600';
+              if (isSecret) {
+                colorClass = 'border-purple-500/60 bg-purple-500/20 text-purple-200';
+              } else if (status === 'LOANED') {
+                colorClass = 'border-amber-500/60 bg-amber-500/20 text-amber-200';
+              } else if (status === 'OWNED') {
+                colorClass = 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200';
+              }
+
+              return (
+                <div key={num} className="relative">
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => handleToggleVolume(num)}
+                    className={`w-full aspect-square rounded-xl border flex flex-col items-center justify-center text-sm font-bold transition-colors ${colorClass} ${
+                      canEdit ? 'cursor-pointer' : 'cursor-default'
+                    }`}
+                  >
+                    <span>{num}</span>
+                    {isDouble && (
+                      <span className="text-[9px] font-normal opacity-80">
+                        {vol!.volumeNumber}-{vol!.volumeNumberEnd}
+                      </span>
+                    )}
+                  </button>
+
+                  {isCollector && (
+                    <Star className="h-3 w-3 text-yellow-400 fill-yellow-400 absolute top-1 left-1 pointer-events-none" />
+                  )}
+
+                  {canEdit && vol && (
+                    <button
+                      type="button"
+                      onClick={() => openVolumeOptions(vol)}
+                      title="Options du tome"
+                      className="absolute bottom-0.5 right-0.5 rounded px-1 text-[10px] text-slate-300/80 hover:bg-slate-800 cursor-pointer"
+                    >
+                      •••
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {spinoffVolumes.length === 0 ? (
+            <p className="text-sm text-slate-400">Aucun hors-série ou spin-off enregistré.</p>
+          ) : (
+            <ul className="space-y-2">
+              {spinoffVolumes.map((v) => (
+                <li
+                  key={v.id}
+                  className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5 text-sm"
+                >
+                  <div>
+                    <span className="font-medium text-white">
+                      {v.customTitle || `Tome ${v.volumeNumber}`}
+                    </span>
+                    <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                      {v.category}
+                    </span>
+                  </div>
+                  <span className="text-xs text-emerald-400 font-medium">{v.status}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {canEdit && (
+            <form
+              onSubmit={handleAddSpinoff}
+              className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 space-y-2.5"
+            >
+              <div className="text-xs font-semibold text-slate-200">
+                Ajouter un Tome 0 / Guidebook / Roman / Coffret
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <select
+                  value={spinoffCat}
+                  onChange={(e) => setSpinoffCat(e.target.value as VolumeCategory)}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                >
+                  <option value="SPINOFF">Spin-off / T.0</option>
+                  <option value="GUIDEBOOK">Guidebook</option>
+                  <option value="NOVEL">Roman</option>
+                  <option value="BOXSET">Coffret</option>
+                </select>
+                <input
+                  type="number"
+                  min={0}
+                  value={spinoffNum}
+                  onChange={(e) => setSpinoffNum(e.target.value)}
+                  placeholder="N°"
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                />
+                <input
+                  type="text"
+                  required
+                  value={spinoffTitle}
+                  onChange={(e) => setSpinoffTitle(e.target.value)}
+                  placeholder="Titre (ex: Tome 0)"
+                  className="col-span-3 sm:col-span-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-500 py-1.5 text-xs font-semibold text-white cursor-pointer"
+              >
+                Ajouter
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {editingVolume && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-4">
+          <form
+            onSubmit={saveVolumeOptions}
+            className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3"
+          >
+            <h3 className="text-sm font-bold text-white">
+              Options du Tome {editingVolume.volumeNumber}
+            </h3>
+
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Variante d&apos;édition</label>
+              <select
+                value={editVariant}
+                onChange={(e) => setEditVariant(e.target.value as EditionVariant)}
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              >
+                <option value="CLASSIC">Classique</option>
+                <option value="COLLECTOR">Collector / Limitée ★</option>
+                <option value="PERFECT">Perfect</option>
+                <option value="DOUBLE">Double / Omnibus</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">
+                Couvre jusqu&apos;au tome (si tome double, ex: 2)
+              </label>
+              <input
+                type="number"
+                min={editingVolume.volumeNumber}
+                value={editEndNum}
+                onChange={(e) => setEditEndNum(e.target.value)}
+                placeholder="Laisser vide si simple"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editWantedCollector}
+                onChange={(e) => setEditWantedCollector(e.target.checked)}
+                className="rounded border-slate-700"
+              />
+              <span>Souhaité en version Collector</span>
+            </label>
+
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Notes</label>
+              <input
+                type="text"
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+                placeholder="Ex: Jaquette alternative..."
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingVolume(null)}
+                className="flex-1 rounded-xl border border-slate-700 py-2 text-xs text-slate-300 cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                Enregistrer
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
