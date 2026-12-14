@@ -182,7 +182,7 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
   }, [loadDetail]);
 
   async function handleToggleVolume(num: number) {
-    if (!canEdit) return;
+    if (!canEdit || !series) return;
 
     const existing = volumes.find((v) => v.category === 'MAIN' && v.volumeNumber === num);
     if (existing?.status === 'LOANED') {
@@ -190,8 +190,31 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
       return;
     }
 
-    // Optimistic UI update
+    // Cycle step 2: Possédé (vert) -> Lu (bleu)
+    if (existing?.status === 'OWNED' && num > series.lastReadVolume) {
+      setSeries({ ...series, lastReadVolume: num });
+      const res = await fetch(`/api/library/series/${childSeriesId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lastReadVolume: num }),
+      });
+      if (!res.ok) {
+        await loadDetail();
+        showToast('Impossible de mettre à jour la lecture', 'error');
+      }
+      return;
+    }
+
+    // Cycle step 3: Lu (bleu) -> Manquant (gris)
+    // OR Cycle step 1: Manquant (gris) -> Possédé (vert)
     const nextStatus = existing?.status === 'OWNED' ? 'MISSING' : 'OWNED';
+    const shouldDecrementRead = nextStatus === 'MISSING' && num === series.lastReadVolume;
+    const nextLastRead = shouldDecrementRead ? Math.max(0, num - 1) : series.lastReadVolume;
+
+    if (shouldDecrementRead) {
+      setSeries({ ...series, lastReadVolume: nextLastRead });
+    }
+
     if (existing) {
       setVolumes((prev) =>
         prev.map((v) => (v.id === existing.id ? { ...v, status: nextStatus } : v)),
@@ -219,12 +242,26 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
       ]);
     }
 
-    const res = await fetch(`/api/library/series/${childSeriesId}/toggle-volume`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ volumeNumber: num }),
-    });
-    if (res.ok) {
+    const requests: Array<Promise<Response>> = [
+      fetch(`/api/library/series/${childSeriesId}/toggle-volume`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ volumeNumber: num }),
+      }),
+    ];
+
+    if (shouldDecrementRead) {
+      requests.push(
+        fetch(`/api/library/series/${childSeriesId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lastReadVolume: nextLastRead }),
+        }),
+      );
+    }
+
+    const [toggleRes] = await Promise.all(requests);
+    if (toggleRes.ok) {
       await loadDetail();
     } else {
       await loadDetail();
@@ -725,6 +762,9 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-3 text-[11px] text-slate-400">
               <span className="flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" /> Lu
+              </span>
+              <span className="flex items-center gap-1">
                 <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Possédé
               </span>
               <span className="flex items-center gap-1">
@@ -764,16 +804,24 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
               const vol = volumeByNumber.get(num);
               const status = vol?.status ?? 'MISSING';
               const isSecret = isParent && vol?.secretGiftStatus === 'BOUGHT_SECRET';
+              const isRead = status === 'OWNED' && num <= series.lastReadVolume;
               const isCollector = vol?.editionVariant === 'COLLECTOR';
               const isDouble = Boolean(vol?.volumeNumberEnd && vol.volumeNumberEnd > vol.volumeNumber);
 
               let colorClass = 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-600';
+              let stateLabel = 'Manquant';
               if (isSecret) {
                 colorClass = 'border-purple-500/60 bg-purple-500/20 text-purple-200';
+                stateLabel = 'Cadeau secret';
               } else if (status === 'LOANED') {
                 colorClass = 'border-amber-500/60 bg-amber-500/20 text-amber-200';
+                stateLabel = 'Prêté';
+              } else if (isRead) {
+                colorClass = 'border-sky-500/60 bg-sky-500/20 text-sky-200';
+                stateLabel = 'Lu';
               } else if (status === 'OWNED') {
                 colorClass = 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200';
+                stateLabel = 'Possédé';
               }
 
               const optionsDisabled =
@@ -784,6 +832,8 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
                   <button
                     type="button"
                     disabled={!canEdit || optionsDisabled}
+                    aria-label={`Tome ${num} — ${stateLabel}`}
+                    title={`Tome ${num} — ${stateLabel}`}
                     onClick={() => {
                       if (gridMode === 'options') {
                         if (vol && vol.id > 0) {
