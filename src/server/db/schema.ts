@@ -2,6 +2,7 @@ import {
   boolean,
   datetime,
   double,
+  foreignKey,
   int,
   mysqlEnum,
   mysqlTable,
@@ -98,42 +99,70 @@ export const charactersCatalog = mysqlTable('characters_catalog', {
   imageUrl: varchar('image_url', { length: 512 }),
 });
 
-export const favoriteCharacters = mysqlTable('favorite_characters', {
-  id: int('id').autoincrement().primaryKey(),
-  childSeriesId: int('child_series_id')
-    .notNull()
-    .references(() => childSeries.id, { onDelete: 'cascade' }),
-  characterCatalogId: int('character_catalog_id')
-    .notNull()
-    .references(() => charactersCatalog.id, { onDelete: 'cascade' }),
-  rank: int('rank').notNull(),
-});
+export const favoriteCharacters = mysqlTable(
+  'favorite_characters',
+  {
+    id: int('id').autoincrement().primaryKey(),
+    childSeriesId: int('child_series_id').notNull(),
+    characterCatalogId: int('character_catalog_id').notNull(),
+    rank: int('rank').notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'fk_fav_chars_series',
+      columns: [table.childSeriesId],
+      foreignColumns: [childSeries.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'fk_fav_chars_char',
+      columns: [table.characterCatalogId],
+      foreignColumns: [charactersCatalog.id],
+    }).onDelete('cascade'),
+  ],
+);
 
-export const wishlistItems = mysqlTable('wishlist_items', {
-  id: int('id').autoincrement().primaryKey(),
-  childId: int('child_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  seriesCatalogId: int('series_catalog_id').references(() => seriesCatalog.id, {
-    onDelete: 'set null',
-  }),
-  characterCatalogId: int('character_catalog_id').references(() => charactersCatalog.id, {
-    onDelete: 'set null',
-  }),
-  title: varchar('title', { length: 255 }).notNull(),
-  imageUrl: varchar('image_url', { length: 512 }),
-  childNotes: text('child_notes'),
-  isParentSecret: boolean('is_parent_secret').notNull().default(false),
-  giftStatus: mysqlEnum('gift_status', ['IDEA', 'SPOTTED', 'BOUGHT', 'GIFTED'])
-    .notNull()
-    .default('IDEA'),
-  handledByParentId: int('handled_by_parent_id').references(() => users.id, {
-    onDelete: 'set null',
-  }),
-  estimatedPrice: double('estimated_price'),
-  merchantUrl: varchar('merchant_url', { length: 512 }),
-  parentNotes: text('parent_notes'),
-});
+export const wishlistItems = mysqlTable(
+  'wishlist_items',
+  {
+    id: int('id').autoincrement().primaryKey(),
+    childId: int('child_id').notNull(),
+    seriesCatalogId: int('series_catalog_id'),
+    characterCatalogId: int('character_catalog_id'),
+    title: varchar('title', { length: 255 }).notNull(),
+    imageUrl: varchar('image_url', { length: 512 }),
+    childNotes: text('child_notes'),
+    isParentSecret: boolean('is_parent_secret').notNull().default(false),
+    giftStatus: mysqlEnum('gift_status', ['IDEA', 'SPOTTED', 'BOUGHT', 'GIFTED'])
+      .notNull()
+      .default('IDEA'),
+    handledByParentId: int('handled_by_parent_id'),
+    estimatedPrice: double('estimated_price'),
+    merchantUrl: varchar('merchant_url', { length: 512 }),
+    parentNotes: text('parent_notes'),
+  },
+  (table) => [
+    foreignKey({
+      name: 'fk_wishlist_child',
+      columns: [table.childId],
+      foreignColumns: [users.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'fk_wishlist_series',
+      columns: [table.seriesCatalogId],
+      foreignColumns: [seriesCatalog.id],
+    }).onDelete('set null'),
+    foreignKey({
+      name: 'fk_wishlist_char',
+      columns: [table.characterCatalogId],
+      foreignColumns: [charactersCatalog.id],
+    }).onDelete('set null'),
+    foreignKey({
+      name: 'fk_wishlist_parent',
+      columns: [table.handledByParentId],
+      foreignColumns: [users.id],
+    }).onDelete('set null'),
+  ],
+);
 
 export type User = typeof users.$inferSelect;
 export type UserRole = User['role'];
