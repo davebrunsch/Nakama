@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, ne } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { hashPassword } from '../auth/password';
@@ -87,3 +87,103 @@ userRoutes.post('/', requireParent, async (c) => {
     201,
   );
 });
+
+const updateUserSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(2, 'Identifiant trop court (2 car. min)')
+    .max(64)
+    .regex(/^[\p{L}0-9_.-]+$/u, "L'identifiant ne peut contenir que des lettres, chiffres, _, . ou -")
+    .optional(),
+  displayName: z.string().trim().min(1).max(120).optional(),
+  password: z
+    .string()
+    .min(6, 'Mot de passe trop court (6 car. min)')
+    .max(128)
+    .optional()
+    .or(z.literal('')),
+  role: z.enum(['PARENT', 'CHILD']).optional(),
+  avatarColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+});
+
+userRoutes.patch('/:id', requireParent, async (c) => {
+  const db = getDb();
+  if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
+
+  const userId = Number(c.req.param('id'));
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return c.json({ error: 'Identifiant utilisateur invalide' }, 400);
+  }
+
+  const existingUser = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!existingUser[0]) {
+    return c.json({ error: 'Utilisateur introuvable' }, 404);
+  }
+
+  const body = await c.req.json().catch(() => null);
+  const parsed = updateUserSchema.safeParse(body);
+  if (!parsed.success) {
+    const firstErr = parsed.error.issues[0]?.message ?? 'Données invalides';
+    return c.json({ error: firstErr, details: parsed.error.flatten() }, 400);
+  }
+
+  const updates: Partial<{
+    username: string;
+    displayName: string;
+    passwordHash: string;
+    role: 'PARENT' | 'CHILD';
+    avatarColor: string;
+  }> = {};
+
+  if (parsed.data.username) {
+    const normalizedUsername = parsed.data.username.toLowerCase();
+    const conflict = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.username, normalizedUsername), ne(users.id, userId)))
+      .limit(1);
+
+    if (conflict.length > 0) {
+      return c.json({ error: 'Cet identifiant est déjà utilisé' }, 409);
+    }
+    updates.username = normalizedUsername;
+  }
+
+  if (parsed.data.displayName) {
+    updates.displayName = parsed.data.displayName;
+  }
+  if (parsed.data.password && parsed.data.password.length >= 6) {
+    updates.passwordHash = await hashPassword(parsed.data.password);
+  }
+  if (parsed.data.role) {
+    updates.role = parsed.data.role;
+  }
+  if (parsed.data.avatarColor) {
+    updates.avatarColor = parsed.data.avatarColor;
+  }
+
+  if (Object.keys(updates).length > 0) {
+    await db.update(users).set(updates).where(eq(users.id, userId));
+  }
+
+  const [updated] = await db
+    .select({
+      id: users.id,
+      username: users.username,
+      displayName: users.displayName,
+      role: users.role,
+      avatarColor: users.avatarColor,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  return c.json({ user: updated });
+});
+
