@@ -1,8 +1,46 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { BarChart3, Download, LogOut, Pencil, Plus, Shield, Trash2, X } from 'lucide-react';
+import {
+  Activity,
+  BarChart3,
+  Download,
+  LogOut,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Shield,
+  ShieldCheck,
+  ShieldOff,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { SafeUser, UserRole } from '../types';
 import { ConfirmModal } from './ConfirmModal';
 import { ModalShell } from './ModalShell';
+
+interface AuditLogItem {
+  id: number;
+  username: string;
+  action: string;
+  success: boolean;
+  ip: string;
+  device: string;
+  detail: string | null;
+  createdAt: string;
+}
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  LOGIN_SUCCESS: 'Connexion réussie',
+  LOGIN_FAILED: 'Échec de connexion',
+  LOGIN_RATE_LIMITED: 'Tentatives bloquées',
+  LOGOUT: 'Déconnexion',
+  MFA_ENABLED: 'MFA activée',
+  MFA_DISABLED: 'MFA désactivée',
+  MFA_RESET: 'MFA réinitialisée',
+  PASSWORD_CHANGED: 'Mot de passe modifié',
+  SESSIONS_REVOKED: 'Sessions révoquées',
+  USER_CREATED: 'Compte créé',
+  USER_DELETED: 'Compte supprimé',
+};
 
 interface FamilyStats {
   totalSeries: number;
@@ -37,6 +75,9 @@ const AVATAR_COLORS = [
 export function AdminView() {
   const [family, setFamily] = useState<SafeUser[]>([]);
   const [stats, setStats] = useState<FamilyStats | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+  const [auditFilter, setAuditFilter] = useState<'all' | 'failures'>('all');
+  const [loadingAudit, setLoadingAudit] = useState(false);
   const [adminMsg, setAdminMsg] = useState<{ text: string; isError?: boolean } | null>(null);
   const [deletingUser, setDeletingUser] = useState<SafeUser | null>(null);
 
@@ -55,6 +96,20 @@ export function AdminView() {
   const [editColor, setEditColor] = useState('#10b981');
   const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+
+  const loadAudit = useCallback(async (filter: 'all' | 'failures') => {
+    setLoadingAudit(true);
+    try {
+      const qs = filter === 'failures' ? '?filter=failures&limit=40' : '?limit=40';
+      const res = await fetch(`/api/users/audit${qs}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = (await res.json()) as { logs?: AuditLogItem[] };
+        if (data.logs) setAuditLogs(data.logs);
+      }
+    } finally {
+      setLoadingAudit(false);
+    }
+  }, []);
 
   const loadFamily = useCallback(async () => {
     const [usersRes, statsRes] = await Promise.all([
@@ -75,13 +130,32 @@ export function AdminView() {
     void loadFamily();
   }, [loadFamily]);
 
+  useEffect(() => {
+    void loadAudit(auditFilter);
+  }, [loadAudit, auditFilter]);
+
   async function handleRevokeSessions(member: SafeUser) {
     setAdminMsg(null);
     const res = await fetch(`/api/users/${member.id}/revoke-sessions`, { method: 'POST' });
     if (res.ok) {
       setAdminMsg({ text: `Sessions de ${member.displayName} déconnectées ✓` });
+      void loadAudit(auditFilter);
     } else {
       setAdminMsg({ text: 'Impossible de révoquer les sessions', isError: true });
+    }
+  }
+
+  async function handleResetMfa(member: SafeUser) {
+    setAdminMsg(null);
+    const res = await fetch(`/api/users/${member.id}/reset-mfa`, { method: 'POST' });
+    if (res.ok) {
+      setFamily((prev) =>
+        prev.map((m) => (m.id === member.id ? { ...m, totpEnabled: false } : m)),
+      );
+      setAdminMsg({ text: `MFA de ${member.displayName} réinitialisée ✓` });
+      void loadAudit(auditFilter);
+    } else {
+      setAdminMsg({ text: 'Impossible de réinitialiser la MFA', isError: true });
     }
   }
 
@@ -98,6 +172,7 @@ export function AdminView() {
     }
     setFamily((prev) => prev.filter((m) => m.id !== member.id));
     setAdminMsg({ text: `Compte ${member.displayName} supprimé` });
+    void loadAudit(auditFilter);
   }
 
   async function handleCreateUser(e: FormEvent) {
@@ -280,6 +355,15 @@ export function AdminView() {
                 />
                 <span className="font-medium text-slate-200 truncate">{member.displayName}</span>
                 <span className="text-xs text-slate-500 truncate">@{member.username}</span>
+                {member.totpEnabled && (
+                  <span
+                    title="Double authentification (MFA) active"
+                    className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300 shrink-0"
+                  >
+                    <ShieldCheck className="h-2.5 w-2.5" />
+                    <span>MFA</span>
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
@@ -295,6 +379,17 @@ export function AdminView() {
                   <Pencil className="h-3 w-3" />
                   <span className="hidden sm:inline">Modifier</span>
                 </button>
+                {member.totpEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => void handleResetMfa(member)}
+                    title="Réinitialiser la MFA (en cas de perte du téléphone)"
+                    aria-label={`Réinitialiser la MFA de ${member.displayName}`}
+                    className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-amber-300 transition-colors cursor-pointer"
+                  >
+                    <ShieldOff className="h-3 w-3" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void handleRevokeSessions(member)}
@@ -398,6 +493,102 @@ export function AdminView() {
           Créer le compte
         </button>
       </form>
+
+      {/* Security & Login Audit Log */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Activity className="h-4 w-4 text-sky-400" />
+            <h2 className="text-base font-semibold text-white">Journal de sécurité &amp; connexions</h2>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAuditFilter('all')}
+              aria-pressed={auditFilter === 'all'}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                auditFilter === 'all'
+                  ? 'bg-slate-800 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Tout
+            </button>
+            <button
+              type="button"
+              onClick={() => setAuditFilter('failures')}
+              aria-pressed={auditFilter === 'failures'}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                auditFilter === 'failures'
+                  ? 'bg-rose-500/20 text-rose-300'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Échecs
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadAudit(auditFilter)}
+              aria-label="Rafraîchir le journal"
+              title="Rafraîchir"
+              className="rounded-lg border border-slate-800 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingAudit ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+
+        {auditLogs.length === 0 ? (
+          <p className="py-4 text-center text-xs text-slate-500">
+            {auditFilter === 'failures'
+              ? 'Aucune tentative échouée enregistrée.'
+              : 'Aucun événement enregistré pour le moment.'}
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-800/80 max-h-96 overflow-y-auto pr-1">
+            {auditLogs.map((log) => {
+              const dt = new Date(log.createdAt);
+              const dateLabel = Number.isNaN(dt.getTime())
+                ? ''
+                : dt.toLocaleString('fr-CH', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  });
+
+              return (
+                <li key={log.id} className="flex items-start justify-between gap-3 py-2.5 text-xs">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <span
+                      className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${
+                        log.success ? 'bg-emerald-400' : 'bg-rose-400'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-slate-200">
+                          {AUDIT_ACTION_LABELS[log.action] ?? log.action}
+                        </span>
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                          @{log.username}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-400 truncate">
+                        {log.device} • <span className="font-mono text-slate-500">{log.ip}</span>
+                        {log.detail && <span className="text-slate-400"> • {log.detail}</span>}
+                      </div>
+                    </div>
+                  </div>
+
+                  <span className="text-[10px] text-slate-500 font-mono shrink-0">{dateLabel}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
 
       {editingUser && (
         <ModalShell

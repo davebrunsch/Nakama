@@ -6,6 +6,7 @@ export interface SafeUser {
   displayName: string;
   role: UserRole;
   avatarColor: string;
+  totpEnabled?: boolean;
 }
 
 export type TabId = 'library' | 'scanner' | 'loans' | 'shopping' | 'family';

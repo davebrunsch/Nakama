@@ -127,6 +127,33 @@ export async function ensureSchema(): Promise<void> {
       });
     }
 
+    if (!(await columnExists(pool, 'users', 'totp_secret'))) {
+      await pool.query(
+        `ALTER TABLE users ADD COLUMN totp_secret VARCHAR(255) NULL AFTER avatar_color`,
+      );
+    }
+    if (!(await columnExists(pool, 'users', 'totp_enabled'))) {
+      await pool.query(
+        `ALTER TABLE users ADD COLUMN totp_enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER totp_secret`,
+      );
+    }
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS auth_audit_logs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NULL,
+        username VARCHAR(64) NOT NULL,
+        action VARCHAR(40) NOT NULL,
+        success TINYINT(1) NOT NULL DEFAULT 1,
+        ip VARCHAR(64) NOT NULL,
+        user_agent VARCHAR(255) NULL,
+        detail VARCHAR(255) NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_audit_created_at (created_at),
+        CONSTRAINT fk_audit_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+      )
+    `);
+
     await pool.query(`
       CREATE TABLE IF NOT EXISTS isbn_cache (
         isbn13 VARCHAR(20) NOT NULL PRIMARY KEY,

@@ -1,10 +1,11 @@
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, ne } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { logAuditEvent, summarizeUserAgent } from '../auth/audit';
 import { hashPassword } from '../auth/password';
 import { requireAuth, requireParent, revokeUserSessions, type AuthEnv } from '../auth/session';
 import { getDb } from '../db';
-import { users } from '../db/schema';
+import { authAuditLogs, users } from '../db/schema';
 
 const createUserSchema = z.object({
   username: z
@@ -34,6 +35,7 @@ userRoutes.get('/', async (c) => {
       displayName: users.displayName,
       role: users.role,
       avatarColor: users.avatarColor,
+      totpEnabled: users.totpEnabled,
     })
     .from(users)
     .orderBy(asc(users.role), asc(users.displayName));
@@ -41,10 +43,55 @@ userRoutes.get('/', async (c) => {
   return c.json({ users: family });
 });
 
+userRoutes.get('/audit', requireParent, async (c) => {
+  const db = getDb();
+  if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
+
+  const filter = c.req.query('filter');
+  const limitParam = Number(c.req.query('limit') ?? 40);
+  const limit = Number.isInteger(limitParam) && limitParam > 0 && limitParam <= 100 ? limitParam : 40;
+
+  const baseQuery = db
+    .select({
+      id: authAuditLogs.id,
+      userId: authAuditLogs.userId,
+      username: authAuditLogs.username,
+      action: authAuditLogs.action,
+      success: authAuditLogs.success,
+      ip: authAuditLogs.ip,
+      userAgent: authAuditLogs.userAgent,
+      detail: authAuditLogs.detail,
+      createdAt: authAuditLogs.createdAt,
+    })
+    .from(authAuditLogs);
+
+  const rows =
+    filter === 'failures'
+      ? await baseQuery
+          .where(eq(authAuditLogs.success, false))
+          .orderBy(desc(authAuditLogs.createdAt))
+          .limit(limit)
+      : await baseQuery.orderBy(desc(authAuditLogs.createdAt)).limit(limit);
+
+  return c.json({
+    logs: rows.map((r) => ({
+      id: r.id,
+      username: r.username,
+      action: r.action,
+      success: Boolean(r.success),
+      ip: r.ip,
+      device: summarizeUserAgent(r.userAgent),
+      detail: r.detail,
+      createdAt: r.createdAt,
+    })),
+  });
+});
+
 userRoutes.post('/', requireParent, async (c) => {
   const db = getDb();
   if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
 
+  const actor = c.get('user');
   const body = await c.req.json().catch(() => null);
   const parsed = createUserSchema.safeParse(body);
   if (!parsed.success) {
@@ -74,6 +121,14 @@ userRoutes.post('/', requireParent, async (c) => {
     avatarColor,
   });
 
+  await logAuditEvent(c, {
+    userId: actor.id,
+    username: actor.username,
+    action: 'USER_CREATED',
+    success: true,
+    detail: `Compte @${normalizedUsername} (${parsed.data.role})`,
+  });
+
   return c.json(
     {
       user: {
@@ -82,6 +137,7 @@ userRoutes.post('/', requireParent, async (c) => {
         displayName: parsed.data.displayName,
         role: parsed.data.role,
         avatarColor,
+        totpEnabled: false,
       },
     },
     201,
@@ -144,6 +200,15 @@ userRoutes.patch('/me', async (c) => {
 
   if (Object.keys(updates).length > 0) {
     await db.update(users).set(updates).where(eq(users.id, user.id));
+    if (updates.passwordHash) {
+      await logAuditEvent(c, {
+        userId: user.id,
+        username: user.username,
+        action: 'PASSWORD_CHANGED',
+        success: true,
+        detail: 'Modifié depuis Mon profil',
+      });
+    }
   }
 
   const [updated] = await db
@@ -153,6 +218,7 @@ userRoutes.patch('/me', async (c) => {
       displayName: users.displayName,
       role: users.role,
       avatarColor: users.avatarColor,
+      totpEnabled: users.totpEnabled,
     })
     .from(users)
     .where(eq(users.id, user.id))
@@ -165,13 +231,14 @@ userRoutes.patch('/:id', requireParent, async (c) => {
   const db = getDb();
   if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
 
+  const actor = c.get('user');
   const userId = Number(c.req.param('id'));
   if (!Number.isInteger(userId) || userId <= 0) {
     return c.json({ error: 'Identifiant utilisateur invalide' }, 400);
   }
 
   const existingUser = await db
-    .select({ id: users.id })
+    .select({ id: users.id, username: users.username })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -227,6 +294,15 @@ userRoutes.patch('/:id', requireParent, async (c) => {
     if (updates.passwordHash || updates.role) {
       await revokeUserSessions(userId);
     }
+    if (updates.passwordHash) {
+      await logAuditEvent(c, {
+        userId: actor.id,
+        username: actor.username,
+        action: 'PASSWORD_CHANGED',
+        success: true,
+        detail: `Mot de passe réinitialisé pour @${existingUser[0].username}`,
+      });
+    }
   }
 
   const [updated] = await db
@@ -236,6 +312,7 @@ userRoutes.patch('/:id', requireParent, async (c) => {
       displayName: users.displayName,
       role: users.role,
       avatarColor: users.avatarColor,
+      totpEnabled: users.totpEnabled,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -245,11 +322,59 @@ userRoutes.patch('/:id', requireParent, async (c) => {
 });
 
 userRoutes.post('/:id/revoke-sessions', requireParent, async (c) => {
+  const db = getDb();
+  const actor = c.get('user');
   const userId = Number(c.req.param('id'));
   if (!Number.isInteger(userId) || userId <= 0) {
     return c.json({ error: 'Identifiant utilisateur invalide' }, 400);
   }
   await revokeUserSessions(userId);
+  const target = db
+    ? (await db.select({ username: users.username }).from(users).where(eq(users.id, userId)).limit(1))[0]
+    : undefined;
+  await logAuditEvent(c, {
+    userId: actor.id,
+    username: actor.username,
+    action: 'SESSIONS_REVOKED',
+    success: true,
+    detail: target ? `Sessions révoquées pour @${target.username}` : `User #${userId}`,
+  });
+  return c.json({ ok: true });
+});
+
+userRoutes.post('/:id/reset-mfa', requireParent, async (c) => {
+  const db = getDb();
+  if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
+
+  const actor = c.get('user');
+  const userId = Number(c.req.param('id'));
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return c.json({ error: 'Identifiant utilisateur invalide' }, 400);
+  }
+
+  const [target] = await db
+    .select({ id: users.id, username: users.username })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!target) {
+    return c.json({ error: 'Utilisateur introuvable' }, 404);
+  }
+
+  await db
+    .update(users)
+    .set({ totpEnabled: false, totpSecret: null })
+    .where(eq(users.id, userId));
+
+  await logAuditEvent(c, {
+    userId: actor.id,
+    username: actor.username,
+    action: 'MFA_RESET',
+    success: true,
+    detail: `MFA réinitialisée pour @${target.username}`,
+  });
+
   return c.json({ ok: true });
 });
 
@@ -268,7 +393,7 @@ userRoutes.delete('/:id', requireParent, async (c) => {
   }
 
   const target = await db
-    .select({ id: users.id, role: users.role })
+    .select({ id: users.id, username: users.username, role: users.role })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -288,7 +413,15 @@ userRoutes.delete('/:id', requireParent, async (c) => {
   }
 
   await db.delete(users).where(eq(users.id, userId));
+  await logAuditEvent(c, {
+    userId: currentUser.id,
+    username: currentUser.username,
+    action: 'USER_DELETED',
+    success: true,
+    detail: `Compte @${target[0].username} supprimé`,
+  });
   return c.json({ ok: true });
 });
+
 
 

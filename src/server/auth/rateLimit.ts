@@ -28,7 +28,10 @@ export function getClientIp(c: Context): string {
   return c.req.header('x-real-ip') ?? 'unknown';
 }
 
-export function checkLoginRateLimit(key: string): { allowed: boolean; retryAfterSec?: number } {
+export function checkLoginRateLimit(
+  key: string,
+  maxAttempts = MAX_ATTEMPTS,
+): { allowed: boolean; retryAfterSec?: number } {
   const now = Date.now();
   pruneExpiredEntries(now);
   const entry = attempts.get(key);
@@ -39,7 +42,7 @@ export function checkLoginRateLimit(key: string): { allowed: boolean; retryAfter
     return { allowed: true };
   }
 
-  if (entry.count >= MAX_ATTEMPTS) {
+  if (entry.count >= maxAttempts) {
     return {
       allowed: false,
       retryAfterSec: Math.ceil((entry.resetAt - now) / 1000),

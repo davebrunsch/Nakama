@@ -20,6 +20,8 @@ export const users = mysqlTable('users', {
   passwordHash: varchar('password_hash', { length: 255 }).notNull(),
   role: mysqlEnum('role', ['PARENT', 'CHILD']).notNull(),
   avatarColor: varchar('avatar_color', { length: 32 }).notNull().default('#6366f1'),
+  totpSecret: varchar('totp_secret', { length: 255 }),
+  totpEnabled: boolean('totp_enabled').notNull().default(false),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -254,6 +256,22 @@ export const isbnCache = mysqlTable('isbn_cache', {
   source: varchar('source', { length: 32 }).notNull().default('unknown'),
   updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
 });
+
+export const authAuditLogs = mysqlTable(
+  'auth_audit_logs',
+  {
+    id: int('id').autoincrement().primaryKey(),
+    userId: int('user_id').references(() => users.id, { onDelete: 'set null' }),
+    username: varchar('username', { length: 64 }).notNull(),
+    action: varchar('action', { length: 40 }).notNull(),
+    success: boolean('success').notNull().default(true),
+    ip: varchar('ip', { length: 64 }).notNull(),
+    userAgent: varchar('user_agent', { length: 255 }),
+    detail: varchar('detail', { length: 255 }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('idx_audit_created_at').on(table.createdAt)],
+);
 
 export type User = typeof users.$inferSelect;
 export type UserRole = User['role'];

@@ -23,6 +23,11 @@ export function AuthScreen({ dbConfigured, needsSetup, reason, onAuthenticated }
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [mfaChallenge, setMfaChallenge] = useState<{
+    token: string;
+    displayName: string;
+  } | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -43,9 +48,52 @@ export function AuthScreen({ dbConfigured, needsSetup, reason, onAuthenticated }
         body: JSON.stringify(payload),
       });
 
-      const data = (await res.json()) as { user?: SafeUser; error?: string };
+      const data = (await res.json()) as {
+        user?: SafeUser;
+        mfaRequired?: boolean;
+        mfaToken?: string;
+        displayName?: string;
+        error?: string;
+      };
+
+      if (res.ok && data.mfaRequired && data.mfaToken) {
+        setMfaChallenge({
+          token: data.mfaToken,
+          displayName: data.displayName ?? username,
+        });
+        setMfaCode('');
+        return;
+      }
+
       if (!res.ok || !data.user) {
         setError(data.error ?? 'Une erreur est survenue');
+        return;
+      }
+
+      onAuthenticated(data.user);
+    } catch {
+      setError('Impossible de contacter le serveur');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleMfaSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!mfaChallenge) return;
+    setError(null);
+    setLoading(true);
+
+    try {
+      const res = await fetch('/api/auth/login/mfa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mfaToken: mfaChallenge.token, code: mfaCode }),
+      });
+
+      const data = (await res.json()) as { user?: SafeUser; error?: string };
+      if (!res.ok || !data.user) {
+        setError(data.error ?? 'Code invalide');
         return;
       }
 
@@ -155,7 +203,12 @@ export function AuthScreen({ dbConfigured, needsSetup, reason, onAuthenticated }
           <div className="mx-auto w-full max-w-md">
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-2 text-xs font-medium text-amber-300/90">
-                {needsSetup ? (
+                {mfaChallenge ? (
+                  <>
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                    <span className="text-emerald-400">Vérification en 2 étapes</span>
+                  </>
+                ) : needsSetup ? (
                   <>
                     <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
                     <span className="text-emerald-400">Première configuration</span>
@@ -165,16 +218,85 @@ export function AuthScreen({ dbConfigured, needsSetup, reason, onAuthenticated }
                 )}
               </div>
               <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                {needsSetup ? 'Créer le compte Parent' : 'Bon retour'}
+                {mfaChallenge
+                  ? `Bonjour ${mfaChallenge.displayName}`
+                  : needsSetup
+                    ? 'Créer le compte Parent'
+                    : 'Bon retour'}
               </h1>
               <p className="text-sm text-slate-400 leading-relaxed">
-                {needsSetup
-                  ? 'Définissez le compte administrateur pour démarrer votre bibliothèque.'
-                  : 'Connectez-vous pour accéder à vos séries, lectures et envies.'}
+                {mfaChallenge
+                  ? 'Saisissez le code à 6 chiffres affiché dans votre application d’authentification.'
+                  : needsSetup
+                    ? 'Définissez le compte administrateur pour démarrer votre bibliothèque.'
+                    : 'Connectez-vous pour accéder à vos séries, lectures et envies.'}
               </p>
             </div>
 
-            {!dbConfigured ? (
+            {mfaChallenge ? (
+              <form onSubmit={handleMfaSubmit} className="mt-7 space-y-4">
+                <div>
+                  <label
+                    htmlFor="auth-mfa-code"
+                    className="block text-xs font-medium text-slate-300 mb-1.5"
+                  >
+                    Code de vérification (6 chiffres)
+                  </label>
+                  <input
+                    id="auth-mfa-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    maxLength={6}
+                    required
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value.replace(/[^0-9]/g, ''))}
+                    placeholder="000000"
+                    className="w-full rounded-xl border border-slate-800 bg-slate-900/90 px-4 py-3.5 text-center font-mono text-2xl tracking-[0.4em] text-white placeholder-slate-600 transition-colors hover:border-slate-700 focus:border-indigo-400 focus:bg-slate-900 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  />
+                </div>
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading || mfaCode.length < 6}
+                  className="group w-full flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-950/50 transition-all active:scale-[0.99] cursor-pointer"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Vérification...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Valider et ouvrir</span>
+                      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMfaChallenge(null);
+                    setMfaCode('');
+                    setError(null);
+                  }}
+                  className="w-full py-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+                >
+                  ← Retour à la connexion
+                </button>
+              </form>
+            ) : !dbConfigured ? (
               <div className="mt-6 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
                 <p className="font-semibold">Base de données MySQL non configurée</p>
                 <p className="mt-1.5 text-xs text-amber-200/85 leading-relaxed">

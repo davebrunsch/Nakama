@@ -1,6 +1,8 @@
 import { count, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
+import QRCode from 'qrcode';
 import { z } from 'zod';
+import { logAuditEvent } from '../auth/audit';
 import { hashPassword, verifyPassword } from '../auth/password';
 import {
   checkLoginRateLimit,
@@ -9,6 +11,15 @@ import {
   recordLoginFailure,
 } from '../auth/rateLimit';
 import { createSession, destroySession, getSessionUser } from '../auth/session';
+import {
+  buildOtpAuthUri,
+  createMfaChallengeToken,
+  decryptTotpSecret,
+  encryptTotpSecret,
+  generateTotpSecret,
+  verifyMfaChallengeToken,
+  verifyTotpCode,
+} from '../auth/totp';
 import { getDb } from '../db';
 import { users } from '../db/schema';
 
@@ -18,6 +29,19 @@ const DUMMY_HASH =
 
 const loginSchema = z.object({
   username: z.string().trim().min(2).max(64),
+  password: z.string().min(4).max(128),
+});
+
+const mfaVerifySchema = z.object({
+  mfaToken: z.string().min(10).max(512),
+  code: z.string().trim().min(6).max(12),
+});
+
+const mfaEnableSchema = z.object({
+  code: z.string().trim().min(6).max(12),
+});
+
+const mfaDisableSchema = z.object({
   password: z.string().min(4).max(128),
 });
 
@@ -63,9 +87,10 @@ authRoutes.post('/setup', async (c) => {
     return c.json({ error: 'Données invalides', details: parsed.error.flatten() }, 400);
   }
 
+  const username = parsed.data.username.toLowerCase();
   const passwordHash = await hashPassword(parsed.data.password);
   const [result] = await db.insert(users).values({
-    username: parsed.data.username.toLowerCase(),
+    username,
     displayName: parsed.data.displayName,
     passwordHash,
     role: 'PARENT',
@@ -74,15 +99,23 @@ authRoutes.post('/setup', async (c) => {
 
   const userId = result.insertId;
   await createSession(c, userId);
+  await logAuditEvent(c, {
+    userId,
+    username,
+    action: 'USER_CREATED',
+    success: true,
+    detail: 'Compte Parent initial',
+  });
 
   return c.json(
     {
       user: {
         id: userId,
-        username: parsed.data.username.toLowerCase(),
+        username,
         displayName: parsed.data.displayName,
         role: 'PARENT' as const,
         avatarColor: parsed.data.avatarColor ?? '#6366f1',
+        totpEnabled: false,
       },
     },
     201,
@@ -96,8 +129,14 @@ authRoutes.post('/login', async (c) => {
   }
 
   const ip = getClientIp(c);
-  const ipLimit = checkLoginRateLimit(`ip:${ip}`);
+  const ipLimit = checkLoginRateLimit(`ip:${ip}`, 10);
   if (!ipLimit.allowed) {
+    await logAuditEvent(c, {
+      username: 'unknown',
+      action: 'LOGIN_RATE_LIMITED',
+      success: false,
+      detail: 'Blocage IP (trop de tentatives)',
+    });
     c.header('Retry-After', String(ipLimit.retryAfterSec ?? 900));
     return c.json(
       { error: 'Trop de tentatives. Réessayez dans quelques minutes.' },
@@ -113,9 +152,20 @@ authRoutes.post('/login', async (c) => {
 
   const normalizedUsername = parsed.data.username.toLowerCase();
   const userKey = `user:${ip}:${normalizedUsername}`;
-  const userLimit = checkLoginRateLimit(userKey);
-  if (!userLimit.allowed) {
-    c.header('Retry-After', String(userLimit.retryAfterSec ?? 900));
+  const accountKey = `account:${normalizedUsername}`;
+
+  const userLimit = checkLoginRateLimit(userKey, 8);
+  const accountLimit = checkLoginRateLimit(accountKey, 15);
+  if (!userLimit.allowed || !accountLimit.allowed) {
+    await logAuditEvent(c, {
+      username: normalizedUsername,
+      action: 'LOGIN_RATE_LIMITED',
+      success: false,
+      detail: !accountLimit.allowed
+        ? 'Blocage compte (multi-IP)'
+        : 'Blocage identifiant',
+    });
+    c.header('Retry-After', String(userLimit.retryAfterSec ?? accountLimit.retryAfterSec ?? 900));
     return c.json(
       { error: 'Trop de tentatives. Réessayez dans quelques minutes.' },
       429,
@@ -133,6 +183,13 @@ authRoutes.post('/login', async (c) => {
     await verifyPassword(parsed.data.password, DUMMY_HASH);
     recordLoginFailure(`ip:${ip}`);
     recordLoginFailure(userKey);
+    recordLoginFailure(accountKey);
+    await logAuditEvent(c, {
+      username: normalizedUsername,
+      action: 'LOGIN_FAILED',
+      success: false,
+      detail: 'Compte inconnu',
+    });
     return c.json({ error: 'Identifiant ou mot de passe incorrect' }, 401);
   }
 
@@ -140,12 +197,37 @@ authRoutes.post('/login', async (c) => {
   if (!valid) {
     recordLoginFailure(`ip:${ip}`);
     recordLoginFailure(userKey);
+    recordLoginFailure(accountKey);
+    await logAuditEvent(c, {
+      userId: user.id,
+      username: user.username,
+      action: 'LOGIN_FAILED',
+      success: false,
+      detail: 'Mot de passe incorrect',
+    });
     return c.json({ error: 'Identifiant ou mot de passe incorrect' }, 401);
+  }
+
+  if (user.totpEnabled && user.totpSecret) {
+    const mfaToken = createMfaChallengeToken(user.id);
+    return c.json({
+      mfaRequired: true,
+      mfaToken,
+      displayName: user.displayName,
+    });
   }
 
   clearLoginFailures(`ip:${ip}`);
   clearLoginFailures(userKey);
+  clearLoginFailures(accountKey);
   await createSession(c, user.id);
+  await logAuditEvent(c, {
+    userId: user.id,
+    username: user.username,
+    action: 'LOGIN_SUCCESS',
+    success: true,
+    detail: 'Mot de passe',
+  });
 
   return c.json({
     user: {
@@ -154,12 +236,205 @@ authRoutes.post('/login', async (c) => {
       displayName: user.displayName,
       role: user.role,
       avatarColor: user.avatarColor,
+      totpEnabled: Boolean(user.totpEnabled),
     },
   });
 });
 
+authRoutes.post('/login/mfa', async (c) => {
+  const db = getDb();
+  if (!db) {
+    return c.json({ error: 'Base de données non configurée' }, 503);
+  }
+
+  const ip = getClientIp(c);
+  const mfaIpLimit = checkLoginRateLimit(`mfa:ip:${ip}`, 8);
+  if (!mfaIpLimit.allowed) {
+    c.header('Retry-After', String(mfaIpLimit.retryAfterSec ?? 900));
+    return c.json({ error: 'Trop de tentatives MFA. Réessayez plus tard.' }, 429);
+  }
+
+  const body = await c.req.json().catch(() => null);
+  const parsed = mfaVerifySchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: 'Code à 6 chiffres requis' }, 400);
+  }
+
+  const challenge = verifyMfaChallengeToken(parsed.data.mfaToken);
+  if (!challenge) {
+    return c.json({ error: 'Session de vérification expirée, reconnectez-vous.' }, 401);
+  }
+
+  const mfaUserKey = `mfa:user:${challenge.userId}`;
+  const mfaUserLimit = checkLoginRateLimit(mfaUserKey, 5);
+  if (!mfaUserLimit.allowed) {
+    c.header('Retry-After', String(mfaUserLimit.retryAfterSec ?? 900));
+    return c.json({ error: 'Trop de codes erronés. Réessayez dans 15 minutes.' }, 429);
+  }
+
+  const rows = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, challenge.userId))
+    .limit(1);
+
+  const user = rows[0];
+  if (!user || !user.totpEnabled || !user.totpSecret) {
+    return c.json({ error: 'MFA non configuré sur ce compte' }, 400);
+  }
+
+  const secret = decryptTotpSecret(user.totpSecret);
+  if (!secret || !verifyTotpCode(secret, parsed.data.code)) {
+    recordLoginFailure(`mfa:ip:${ip}`);
+    recordLoginFailure(mfaUserKey);
+    await logAuditEvent(c, {
+      userId: user.id,
+      username: user.username,
+      action: 'LOGIN_FAILED',
+      success: false,
+      detail: 'Code MFA invalide',
+    });
+    return c.json({ error: 'Code à 6 chiffres invalide' }, 401);
+  }
+
+  clearLoginFailures(`mfa:ip:${ip}`);
+  clearLoginFailures(mfaUserKey);
+  clearLoginFailures(`ip:${ip}`);
+  clearLoginFailures(`user:${ip}:${user.username}`);
+  clearLoginFailures(`account:${user.username}`);
+
+  await createSession(c, user.id);
+  await logAuditEvent(c, {
+    userId: user.id,
+    username: user.username,
+    action: 'LOGIN_SUCCESS',
+    success: true,
+    detail: 'Mot de passe + MFA',
+  });
+
+  return c.json({
+    user: {
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      role: user.role,
+      avatarColor: user.avatarColor,
+      totpEnabled: true,
+    },
+  });
+});
+
+authRoutes.post('/mfa/setup', async (c) => {
+  const db = getDb();
+  if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
+
+  const user = await getSessionUser(c);
+  if (!user) return c.json({ error: 'Authentification requise' }, 401);
+
+  const secret = generateTotpSecret();
+  const encrypted = encryptTotpSecret(secret);
+  const otpauthUrl = buildOtpAuthUri(user.username, secret);
+  const qrDataUrl = await QRCode.toDataURL(otpauthUrl, {
+    width: 220,
+    margin: 2,
+    color: { dark: '#0f172a', light: '#ffffff' },
+  });
+
+  await db
+    .update(users)
+    .set({ totpSecret: encrypted, totpEnabled: false })
+    .where(eq(users.id, user.id));
+
+  return c.json({ secret, otpauthUrl, qrDataUrl });
+});
+
+authRoutes.post('/mfa/enable', async (c) => {
+  const db = getDb();
+  if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
+
+  const sessionUser = await getSessionUser(c);
+  if (!sessionUser) return c.json({ error: 'Authentification requise' }, 401);
+
+  const body = await c.req.json().catch(() => null);
+  const parsed = mfaEnableSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Code à 6 chiffres requis' }, 400);
+
+  const rows = await db
+    .select({ totpSecret: users.totpSecret })
+    .from(users)
+    .where(eq(users.id, sessionUser.id))
+    .limit(1);
+
+  const stored = rows[0]?.totpSecret;
+  if (!stored) {
+    return c.json({ error: 'Lancez d’abord la configuration MFA' }, 400);
+  }
+
+  const secret = decryptTotpSecret(stored);
+  if (!secret || !verifyTotpCode(secret, parsed.data.code)) {
+    return c.json({ error: 'Code invalide — vérifiez l’heure de votre téléphone' }, 400);
+  }
+
+  await db.update(users).set({ totpEnabled: true }).where(eq(users.id, sessionUser.id));
+  await logAuditEvent(c, {
+    userId: sessionUser.id,
+    username: sessionUser.username,
+    action: 'MFA_ENABLED',
+    success: true,
+    detail: 'Double authentification TOTP activée',
+  });
+
+  return c.json({ ok: true });
+});
+
+authRoutes.post('/mfa/disable', async (c) => {
+  const db = getDb();
+  if (!db) return c.json({ error: 'Base de données non configurée' }, 503);
+
+  const sessionUser = await getSessionUser(c);
+  if (!sessionUser) return c.json({ error: 'Authentification requise' }, 401);
+
+  const body = await c.req.json().catch(() => null);
+  const parsed = mfaDisableSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Mot de passe requis' }, 400);
+
+  const rows = await db
+    .select({ passwordHash: users.passwordHash })
+    .from(users)
+    .where(eq(users.id, sessionUser.id))
+    .limit(1);
+
+  if (!rows[0] || !(await verifyPassword(parsed.data.password, rows[0].passwordHash))) {
+    return c.json({ error: 'Mot de passe incorrect' }, 401);
+  }
+
+  await db
+    .update(users)
+    .set({ totpEnabled: false, totpSecret: null })
+    .where(eq(users.id, sessionUser.id));
+
+  await logAuditEvent(c, {
+    userId: sessionUser.id,
+    username: sessionUser.username,
+    action: 'MFA_DISABLED',
+    success: true,
+    detail: 'Désactivée par l’utilisateur',
+  });
+
+  return c.json({ ok: true });
+});
+
 authRoutes.post('/logout', async (c) => {
+  const user = await getSessionUser(c);
   await destroySession(c);
+  if (user) {
+    await logAuditEvent(c, {
+      userId: user.id,
+      username: user.username,
+      action: 'LOGOUT',
+      success: true,
+    });
+  }
   return c.json({ ok: true });
 });
 
@@ -170,3 +445,4 @@ authRoutes.get('/me', async (c) => {
   }
   return c.json({ user });
 });
+

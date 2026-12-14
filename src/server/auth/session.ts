@@ -14,6 +14,7 @@ export interface SafeUser {
   displayName: string;
   role: UserRole;
   avatarColor: string;
+  totpEnabled: boolean;
 }
 
 export interface AuthEnv {
@@ -92,6 +93,7 @@ export async function getSessionUser(c: Context): Promise<SafeUser | null> {
       displayName: users.displayName,
       role: users.role,
       avatarColor: users.avatarColor,
+      totpEnabled: users.totpEnabled,
     })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
