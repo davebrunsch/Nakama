@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { BookOpen, Lock, ShieldCheck, User as UserIcon } from 'lucide-react';
+import { Lock, ShieldCheck, User as UserIcon } from 'lucide-react';
 import type { SafeUser } from '../types';
+import { NakamaLogo } from './NakamaLogo';
 
 interface AuthScreenProps {
   dbConfigured: boolean;
@@ -50,8 +51,8 @@ export function AuthScreen({ dbConfigured, needsSetup, onAuthenticated }: AuthSc
     <main className="min-h-screen flex items-center justify-center p-4 bg-slate-950">
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-400">
-            <BookOpen className="h-6 w-6" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-950 border border-slate-800 shadow-inner">
+            <NakamaLogo className="h-9 w-9" />
           </div>
           <div>
             <h1 className="text-xl font-bold tracking-tight text-white">Nakama</h1>

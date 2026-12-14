@@ -10,6 +10,7 @@ import {
 import type { SafeUser, TabId } from '../types';
 import { AdminView } from './AdminView';
 import { LibraryView } from './LibraryView';
+import { NakamaLogo } from './NakamaLogo';
 
 interface MobileShellProps {
   user: SafeUser;
@@ -47,7 +48,10 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
                   {user.role === 'PARENT' ? 'Parent' : 'Enfant'}
                 </span>
               </div>
-              <p className="text-xs text-slate-500">Nakama</p>
+              <p className="flex items-center gap-1 text-xs text-slate-500">
+                <NakamaLogo className="h-3.5 w-3.5" />
+                <span>Nakama</span>
+              </p>
             </div>
           </div>
 
