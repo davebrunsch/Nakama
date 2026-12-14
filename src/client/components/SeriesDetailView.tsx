@@ -336,8 +336,16 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
 
   if (loading || !series) {
     return (
-      <div className="py-12 text-center text-sm text-slate-400">
-        Chargement de la série...
+      <div className="space-y-4 animate-pulse">
+        <div className="h-5 w-20 rounded bg-slate-800" />
+        <div className="flex gap-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+          <div className="h-28 w-20 rounded-xl bg-slate-800 shrink-0" />
+          <div className="flex-1 space-y-2.5 py-1">
+            <div className="h-5 w-2/3 rounded bg-slate-800" />
+            <div className="h-4 w-1/3 rounded bg-slate-800/70" />
+            <div className="h-6 w-36 rounded-full bg-slate-800" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -380,15 +388,29 @@ export function SeriesDetailView({ childSeriesId, isParent, onBack }: SeriesDeta
         )}
       </div>
 
-      <div className="flex gap-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+      <div className="relative overflow-hidden flex gap-4 rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+        {series.coverUrl && (
+          <>
+            <img
+              src={series.coverUrl}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20 blur-2xl scale-110"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/75 to-slate-950/60"
+            />
+          </>
+        )}
         {series.coverUrl ? (
           <img
             src={series.coverUrl}
             alt={series.titleFr}
-            className="h-28 w-20 rounded-xl object-cover shrink-0 bg-slate-800"
+            className="relative h-28 w-20 rounded-xl object-cover shrink-0 bg-slate-800 shadow-lg ring-1 ring-white/10"
           />
         ) : (
-          <div className="h-28 w-20 rounded-xl bg-slate-800 shrink-0" />
+          <div className="relative h-28 w-20 rounded-xl bg-slate-800 shrink-0" />
         )}
 
         <div className="min-w-0 flex-1 space-y-2">

@@ -85,7 +85,31 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
   }
 
   if (loading) {
-    return <div className="py-12 text-center text-sm text-slate-400">Chargement...</div>;
+    return (
+      <div className="space-y-3.5 animate-pulse">
+        <div className="flex gap-2">
+          <div className="h-8 w-20 rounded-full bg-slate-800/80" />
+          <div className="h-8 w-24 rounded-full bg-slate-800/80" />
+          <div className="h-8 w-24 rounded-full bg-slate-800/80" />
+        </div>
+        <div className="h-9 w-full rounded-xl bg-slate-900 border border-slate-800" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={i}
+              className="flex gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3"
+            >
+              <div className="h-24 w-16 rounded-lg bg-slate-800 shrink-0" />
+              <div className="flex-1 space-y-2 py-1">
+                <div className="h-4 w-3/4 rounded bg-slate-800" />
+                <div className="h-3 w-1/3 rounded bg-slate-800/70" />
+                <div className="mt-4 h-1.5 w-full rounded-full bg-slate-800" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
   }
 
   if (children.length === 0) {
@@ -127,7 +151,7 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
   const totalOwnedInView = filteredSeries.reduce((acc, s) => acc + s.ownedCount, 0);
 
   return (
-    <div className="space-y-3.5 pb-16">
+    <div className="space-y-3.5 pb-24">
       {!isParent && unreadVolumesTotal > 0 && selectedChildId === currentUser.id && (
         <div className="flex items-center justify-between rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-200">
           <span className="flex items-center gap-2 font-medium">
@@ -270,7 +294,7 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
           </p>
         </div>
       ) : viewMode === 'grid' ? (
-        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
           {filteredSeries.map((item) => (
             <button
               key={item.id}
@@ -282,7 +306,7 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
                   <img
                     src={item.coverUrl}
                     alt={item.titleFr}
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   />
                 ) : (
                   <div className="h-full w-full flex items-center justify-center p-2 text-center text-[11px] text-slate-500">
@@ -319,10 +343,10 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {filteredSeries.map((item) => {
-            const pct =
-              item.totalVolumesEditionFr > 0
-                ? Math.min(100, Math.round((item.ownedCount / item.totalVolumesEditionFr) * 100))
-                : 0;
+            const denom = item.totalVolumesEditionFr > 0 ? item.totalVolumesEditionFr : item.ownedCount;
+            const ownedPct = denom > 0 ? Math.min(100, Math.round((item.ownedCount / denom) * 100)) : 0;
+            const readPct =
+              denom > 0 ? Math.min(ownedPct, Math.round((item.lastReadVolume / denom) * 100)) : 0;
             const isComplete =
               item.totalVolumesEditionFr > 0 && item.ownedCount >= item.totalVolumesEditionFr;
 
@@ -368,13 +392,24 @@ export function LibraryView({ currentUser }: LibraryViewProps) {
                   </div>
 
                   <div className="space-y-1.5">
-                    {item.totalVolumesEditionFr > 0 && (
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                    {denom > 0 && (
+                      <div
+                        className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-800"
+                        title={`Possédés : ${item.ownedCount} • Lus : ${item.lastReadVolume}`}
+                      >
                         <div
-                          className={`h-full rounded-full transition-all ${
-                            isComplete ? 'bg-emerald-500' : 'bg-indigo-500'
+                          className={`absolute inset-y-0 left-0 rounded-full transition-all ${
+                            isComplete ? 'bg-emerald-500/35' : 'bg-indigo-500/35'
                           }`}
-                          style={{ width: `${pct}%` }}
+                          style={{ width: `${ownedPct}%` }}
+                        />
+                        <div
+                          className={`absolute inset-y-0 left-0 rounded-full transition-all ${
+                            isComplete
+                              ? 'bg-emerald-400'
+                              : 'bg-gradient-to-r from-indigo-400 to-sky-400'
+                          }`}
+                          style={{ width: `${readPct}%` }}
                         />
                       </div>
                     )}

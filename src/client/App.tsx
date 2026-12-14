@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AuthScreen } from './components/AuthScreen';
 import { MobileShell } from './components/MobileShell';
+import { NakamaLogo } from './components/NakamaLogo';
 import type { SafeUser } from './types';
 
 interface SetupStatus {
@@ -43,8 +44,9 @@ export function App() {
 
   if (loading) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-400 text-sm">
-        Chargement de Nakama...
+      <main className="min-h-screen flex flex-col items-center justify-center gap-3 bg-slate-950 text-slate-400 text-sm">
+        <NakamaLogo className="h-12 w-12 animate-pulse" />
+        <span className="text-xs tracking-wide text-slate-500">Chargement de Nakama...</span>
       </main>
     );
   }

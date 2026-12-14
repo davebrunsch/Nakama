@@ -48,14 +48,18 @@ export function AuthScreen({ dbConfigured, needsSetup, onAuthenticated }: AuthSc
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-4 bg-slate-950">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl">
+    <main className="relative min-h-screen flex items-center justify-center p-4 bg-slate-950 overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 h-80 w-80 rounded-full bg-indigo-500/15 blur-3xl"
+      />
+      <div className="relative w-full max-w-md rounded-2xl border border-slate-800/90 bg-slate-900/90 p-6 shadow-2xl backdrop-blur">
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-950 border border-slate-800 shadow-inner">
             <NakamaLogo className="h-9 w-9" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-white">Nakama</h1>
+            <h1 className="font-display text-xl font-bold tracking-tight text-white">Nakama</h1>
             <p className="text-xs text-slate-400">Bibliothèque manga familiale</p>
           </div>
         </div>

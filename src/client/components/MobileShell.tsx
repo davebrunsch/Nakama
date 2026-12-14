@@ -68,7 +68,7 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl p-4">
+      <main className="mx-auto max-w-4xl p-4">
         {activeTab === 'library' && <LibraryView currentUser={user} />}
 
         {activeTab === 'scanner' && <ScannerView currentUser={user} />}
@@ -80,8 +80,8 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
         {activeTab === 'family' && user.role === 'PARENT' && <AdminView />}
       </main>
 
-      <nav className="fixed bottom-0 inset-x-0 z-20 border-t border-slate-800 bg-slate-950/95 backdrop-blur">
-        <div className="mx-auto flex max-w-2xl items-center justify-around py-2">
+      <nav className="fixed bottom-0 inset-x-0 z-20 border-t border-slate-800 bg-slate-950/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto flex max-w-4xl items-center justify-around py-1.5">
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -89,8 +89,10 @@ export function MobileShell({ user, onLogout }: MobileShellProps) {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex flex-col items-center gap-0.5 px-3 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                  active ? 'text-indigo-400' : 'text-slate-500 hover:text-slate-300'
+                className={`flex flex-col items-center gap-0.5 rounded-xl px-3.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-indigo-500/12 text-indigo-400'
+                    : 'text-slate-500 hover:text-slate-300'
                 }`}
               >
                 <Icon className="h-5 w-5" />
