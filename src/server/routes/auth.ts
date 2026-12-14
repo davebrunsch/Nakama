@@ -33,14 +33,16 @@ export const authRoutes = new Hono();
 authRoutes.get('/setup-status', async (c) => {
   const db = getDb();
   if (!db) {
-    return c.json({ dbConfigured: false, needsSetup: false });
+    return c.json({ dbConfigured: false, needsSetup: false, reason: 'DATABASE_URL manquant' });
   }
 
   try {
     const [{ total }] = await db.select({ total: count() }).from(users);
     return c.json({ dbConfigured: true, needsSetup: total === 0 });
-  } catch {
-    return c.json({ dbConfigured: false, needsSetup: false });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : 'Erreur SQL inconnue';
+    console.error('setup-status error:', reason);
+    return c.json({ dbConfigured: false, needsSetup: false, reason });
   }
 });
 

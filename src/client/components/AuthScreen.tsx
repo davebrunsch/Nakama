@@ -6,10 +6,11 @@ import { NakamaLogo } from './NakamaLogo';
 interface AuthScreenProps {
   dbConfigured: boolean;
   needsSetup: boolean;
+  reason?: string;
   onAuthenticated: (user: SafeUser) => void;
 }
 
-export function AuthScreen({ dbConfigured, needsSetup, onAuthenticated }: AuthScreenProps) {
+export function AuthScreen({ dbConfigured, needsSetup, reason, onAuthenticated }: AuthScreenProps) {
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
@@ -73,6 +74,11 @@ export function AuthScreen({ dbConfigured, needsSetup, onAuthenticated }: AuthSc
               d&apos;environnement Infomaniak (ou <code className="font-mono">.env</code>), puis exécutez{' '}
               <code className="font-mono bg-slate-900/70 px-1 py-0.5 rounded">npm run db:push</code>.
             </p>
+            {reason && (
+              <p className="mt-2 rounded bg-slate-950/70 px-2.5 py-1.5 font-mono text-[11px] text-amber-300">
+                Détail : {reason}
+              </p>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">

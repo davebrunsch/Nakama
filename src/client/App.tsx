@@ -8,6 +8,7 @@ import type { SafeUser } from './types';
 interface SetupStatus {
   dbConfigured: boolean;
   needsSetup: boolean;
+  reason?: string;
 }
 
 function AuthenticatedApp() {
@@ -19,8 +20,8 @@ function AuthenticatedApp() {
     async function init() {
       try {
         const [setupRes, meRes] = await Promise.all([
-          fetch('/api/auth/setup-status'),
-          fetch('/api/auth/me'),
+          fetch('/api/auth/setup-status', { cache: 'no-store' }),
+          fetch('/api/auth/me', { cache: 'no-store' }),
         ]);
         const setupData = (await setupRes.json()) as SetupStatus;
         setStatus(setupData);
@@ -29,8 +30,12 @@ function AuthenticatedApp() {
           const meData = (await meRes.json()) as { user: SafeUser };
           setUser(meData.user);
         }
-      } catch {
-        setStatus({ dbConfigured: false, needsSetup: false });
+      } catch (err) {
+        setStatus({
+          dbConfigured: false,
+          needsSetup: false,
+          reason: err instanceof Error ? err.message : 'Erreur réseau',
+        });
       } finally {
         setLoading(false);
       }
@@ -57,6 +62,7 @@ function AuthenticatedApp() {
       <AuthScreen
         dbConfigured={status?.dbConfigured ?? false}
         needsSetup={status?.needsSetup ?? false}
+        reason={status?.reason}
         onAuthenticated={(loggedUser) => {
           setUser(loggedUser);
           setStatus({ dbConfigured: true, needsSetup: false });
