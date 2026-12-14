@@ -2,9 +2,19 @@ import { count, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { hashPassword, verifyPassword } from '../auth/password';
+import {
+  checkLoginRateLimit,
+  clearLoginFailures,
+  getClientIp,
+  recordLoginFailure,
+} from '../auth/rateLimit';
 import { createSession, destroySession, getSessionUser } from '../auth/session';
 import { getDb } from '../db';
 import { users } from '../db/schema';
+
+// Dummy scrypt hash used when username is not found to prevent user-enumeration timing attacks
+const DUMMY_HASH =
+  '00000000000000000000000000000000:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
 
 const loginSchema = z.object({
   username: z.string().trim().min(2).max(64),
@@ -83,6 +93,16 @@ authRoutes.post('/login', async (c) => {
     return c.json({ error: 'Base de données non configurée' }, 503);
   }
 
+  const ip = getClientIp(c);
+  const ipLimit = checkLoginRateLimit(`ip:${ip}`);
+  if (!ipLimit.allowed) {
+    c.header('Retry-After', String(ipLimit.retryAfterSec ?? 900));
+    return c.json(
+      { error: 'Trop de tentatives. Réessayez dans quelques minutes.' },
+      429,
+    );
+  }
+
   const body = await c.req.json().catch(() => null);
   const parsed = loginSchema.safeParse(body);
   if (!parsed.success) {
@@ -90,6 +110,16 @@ authRoutes.post('/login', async (c) => {
   }
 
   const normalizedUsername = parsed.data.username.toLowerCase();
+  const userKey = `user:${ip}:${normalizedUsername}`;
+  const userLimit = checkLoginRateLimit(userKey);
+  if (!userLimit.allowed) {
+    c.header('Retry-After', String(userLimit.retryAfterSec ?? 900));
+    return c.json(
+      { error: 'Trop de tentatives. Réessayez dans quelques minutes.' },
+      429,
+    );
+  }
+
   const rows = await db
     .select()
     .from(users)
@@ -98,14 +128,21 @@ authRoutes.post('/login', async (c) => {
 
   const user = rows[0];
   if (!user) {
+    await verifyPassword(parsed.data.password, DUMMY_HASH);
+    recordLoginFailure(`ip:${ip}`);
+    recordLoginFailure(userKey);
     return c.json({ error: 'Identifiant ou mot de passe incorrect' }, 401);
   }
 
   const valid = await verifyPassword(parsed.data.password, user.passwordHash);
   if (!valid) {
+    recordLoginFailure(`ip:${ip}`);
+    recordLoginFailure(userKey);
     return c.json({ error: 'Identifiant ou mot de passe incorrect' }, 401);
   }
 
+  clearLoginFailures(`ip:${ip}`);
+  clearLoginFailures(userKey);
   await createSession(c, user.id);
 
   return c.json({

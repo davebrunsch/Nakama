@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, lt } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { getDb } from '../db';
@@ -22,14 +22,29 @@ export interface AuthEnv {
   };
 }
 
+function getSessionSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  if (process.env.NODE_ENV === 'production' && (!secret || secret.length < 32)) {
+    throw new Error('SESSION_SECRET manquant ou trop court (32+ caractères requis en production)');
+  }
+  return secret ?? 'dev-insecure-secret-change-me';
+}
+
 function hashToken(token: string): string {
-  const secret = process.env.SESSION_SECRET ?? 'dev-insecure-secret-change-me';
-  return crypto.createHmac('sha256', secret).update(token).digest('hex');
+  return crypto.createHmac('sha256', getSessionSecret()).update(token).digest('hex');
+}
+
+export async function revokeUserSessions(userId: number): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  await db.delete(sessions).where(eq(sessions.userId, userId));
 }
 
 export async function createSession(c: Context, userId: number): Promise<void> {
   const db = getDb();
   if (!db) throw new Error('Database not configured');
+
+  await db.delete(sessions).where(lt(sessions.expiresAt, new Date())).catch(() => {});
 
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashToken(rawToken);

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
+import { secureHeaders } from 'hono/secure-headers';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkDbConnection } from './db';
@@ -11,6 +12,8 @@ import { libraryRoutes } from './routes/library';
 import { userRoutes } from './routes/users';
 
 const app = new Hono();
+
+app.use('*', secureHeaders());
 
 app.get('/api/health', async (c) => {
   const dbOk = await checkDbConnection();

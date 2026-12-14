@@ -2,7 +2,7 @@ import { and, asc, eq, ne } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { hashPassword } from '../auth/password';
-import { requireAuth, requireParent, type AuthEnv } from '../auth/session';
+import { requireAuth, requireParent, revokeUserSessions, type AuthEnv } from '../auth/session';
 import { getDb } from '../db';
 import { users } from '../db/schema';
 
@@ -170,6 +170,9 @@ userRoutes.patch('/:id', requireParent, async (c) => {
 
   if (Object.keys(updates).length > 0) {
     await db.update(users).set(updates).where(eq(users.id, userId));
+    if (updates.passwordHash || updates.role) {
+      await revokeUserSessions(userId);
+    }
   }
 
   const [updated] = await db
