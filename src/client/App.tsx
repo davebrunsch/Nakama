@@ -1,62 +1,66 @@
 import { useEffect, useState } from 'react';
+import { AuthScreen } from './components/AuthScreen';
+import { MobileShell } from './components/MobileShell';
+import type { SafeUser } from './types';
 
-interface HealthResponse {
-  ok: boolean;
-  app: string;
-  node: string;
-  timestamp: string;
+interface SetupStatus {
+  dbConfigured: boolean;
+  needsSetup: boolean;
 }
 
 export function App() {
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [user, setUser] = useState<SafeUser | null>(null);
+  const [status, setStatus] = useState<SetupStatus | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('/api/health')
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json() as Promise<HealthResponse>;
-      })
-      .then(setHealth)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Erreur inconnue');
-      });
+    async function init() {
+      try {
+        const [setupRes, meRes] = await Promise.all([
+          fetch('/api/auth/setup-status'),
+          fetch('/api/auth/me'),
+        ]);
+        const setupData = (await setupRes.json()) as SetupStatus;
+        setStatus(setupData);
+
+        if (meRes.ok) {
+          const meData = (await meRes.json()) as { user: SafeUser };
+          setUser(meData.user);
+        }
+      } catch {
+        setStatus({ dbConfigured: false, needsSetup: false });
+      } finally {
+        setLoading(false);
+      }
+    }
+    void init();
   }, []);
 
-  return (
-    <main className="min-h-screen flex items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold tracking-tight text-white">Nakama</h1>
-          <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-400">
-            PWA en préparation
-          </span>
-        </div>
+  async function handleLogout() {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    setUser(null);
+  }
 
-        <p className="mt-2 text-sm text-slate-400">
-          Bibliothèque manga familiale — Squelette Hono + React + Vite prêt pour Infomaniak.
-        </p>
+  if (loading) {
+    return (
+      <main className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-400 text-sm">
+        Chargement de Nakama...
+      </main>
+    );
+  }
 
-        <div className="mt-6 rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-sm">
-          <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Statut API (/api/health)
-          </div>
-          {health && (
-            <dl className="mt-2 space-y-1 text-slate-300">
-              <div className="flex justify-between">
-                <dt className="text-slate-500">État</dt>
-                <dd className="text-emerald-400 font-medium">Connecté</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-slate-500">Node.js</dt>
-                <dd className="font-mono">{health.node}</dd>
-              </div>
-            </dl>
-          )}
-          {error && <p className="mt-2 text-rose-400">Erreur API : {error}</p>}
-          {!health && !error && <p className="mt-2 text-slate-400">Vérification en cours...</p>}
-        </div>
-      </div>
-    </main>
-  );
+  if (!user) {
+    return (
+      <AuthScreen
+        dbConfigured={status?.dbConfigured ?? false}
+        needsSetup={status?.needsSetup ?? false}
+        onAuthenticated={(loggedUser) => {
+          setUser(loggedUser);
+          setStatus({ dbConfigured: true, needsSetup: false });
+        }}
+      />
+    );
+  }
+
+  return <MobileShell user={user} onLogout={handleLogout} />;
 }

@@ -3,17 +3,25 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkDbConnection } from './db';
+import { authRoutes } from './routes/auth';
+import { userRoutes } from './routes/users';
 
 const app = new Hono();
 
-app.get('/api/health', (c) => {
+app.get('/api/health', async (c) => {
+  const dbOk = await checkDbConnection();
   return c.json({
     ok: true,
     app: 'Nakama',
     node: process.version,
+    db: dbOk,
     timestamp: new Date().toISOString(),
   });
 });
+
+app.route('/api/auth', authRoutes);
+app.route('/api/users', userRoutes);
 
 app.use('/*', serveStatic({ root: './dist/client' }));
 
