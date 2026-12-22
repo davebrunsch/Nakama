@@ -78,12 +78,26 @@ export function ProfileModal({ user, onClose, onUpdated, onLogout }: ProfileModa
     setMfaMsg(null);
     try {
       const res = await fetch('/api/auth/mfa/setup', { method: 'POST' });
-      const data = (await res.json()) as { secret?: string; qrDataUrl?: string; error?: string };
-      if (!res.ok || !data.secret || !data.qrDataUrl) {
+      const data = (await res.json()) as {
+        secret?: string;
+        otpauthUrl?: string;
+        qrDataUrl?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.secret || (!data.qrDataUrl && !data.otpauthUrl)) {
         setMfaMsg({ text: data.error ?? 'Impossible de démarrer la configuration MFA', isError: true });
         return;
       }
-      setMfaSetup({ secret: data.secret, qrDataUrl: data.qrDataUrl });
+      let qrDataUrl = data.qrDataUrl;
+      if (!qrDataUrl && data.otpauthUrl) {
+        const QRCode = await import('qrcode');
+        qrDataUrl = await QRCode.toDataURL(data.otpauthUrl, {
+          width: 220,
+          margin: 2,
+          color: { dark: '#0f172a', light: '#ffffff' },
+        });
+      }
+      setMfaSetup({ secret: data.secret, qrDataUrl: qrDataUrl! });
       setMfaCode('');
     } catch {
       setMfaMsg({ text: 'Erreur réseau', isError: true });

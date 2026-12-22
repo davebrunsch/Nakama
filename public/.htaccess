@@ -1,0 +1,42 @@
+# Nakama — Configuration Apache / Infomaniak (Hébergement Web PHP Standard)
+Options -Indexes -MultiViews
+
+# Bloquer tout accès HTTP aux fichiers cachés (.env, .git, .htaccess...) sauf .well-known
+<FilesMatch "^\.(?!well-known)">
+  Require all denied
+</FilesMatch>
+
+# Type MIME standard pour le manifeste PWA
+<IfModule mod_mime.c>
+  AddType application/manifest+json .webmanifest
+</IfModule>
+
+# En-têtes de sécurité et contrôle du cache Service Worker PWA
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "no-referrer"
+
+  <FilesMatch "^(index\.html|sw\.js|registerSW\.js|manifest\.webmanifest)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Interdire l'accès aux dotfiles (.env...) et aux classes internes PHP (api/src/*)
+  RewriteRule (^|/)\.(?!well-known/) - [F,L]
+  RewriteRule ^api/(src|migrate\.php|router\.php)(/|$) - [F,L]
+
+  # Router tous les appels /api/* vers le contrôleur frontal PHP
+  RewriteRule ^api(/.*)?$ api/index.php [QSA,L]
+
+  # Servir directement les fichiers statiques existants (assets JS/CSS, icônes PWA, sw.js)
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Fallback SPA pour React et les liens publics de partage (/share/:token)
+  RewriteRule ^ index.html [L]
+</IfModule>

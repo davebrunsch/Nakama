@@ -1,0 +1,53 @@
+name: Build PHP Deployment Package
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      # Le dépôt GitHub utilise le format d'objets SHA-256, non supporté par actions/checkout@v4.
+      - name: Checkout repository (SHA-256)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "${{ github.sha }}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, curl, openssl, intl, mbstring
+
+      - name: Setup Node.js 22 (Frontend PWA build only)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Lint PHP files
+        run: find api tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Run PHP unit tests
+        run: php tests/nakama_test.php
+
+      - name: Install frontend dependencies & build deployment bundle
+        run: |
+          npm ci
+          npm run typecheck
+          npm run package
+
+      - name: Upload ready-to-deploy Infomaniak PHP zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: nakama-php-deploy
+          path: nakama-php-deploy.zip
+          retention-days: 30

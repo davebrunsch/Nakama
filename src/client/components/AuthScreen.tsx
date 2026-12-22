@@ -308,12 +308,13 @@ export function AuthScreen({ dbConfigured, needsSetup, reason, onAuthenticated }
                   <code className="font-mono bg-slate-950/70 px-1.5 py-0.5 rounded">
                     SESSION_SECRET
                   </code>{' '}
-                  dans vos variables d&apos;environnement Infomaniak (ou{' '}
-                  <code className="font-mono">.env</code>), puis exécutez{' '}
+                  dans le fichier{' '}
+                  <code className="font-mono">.env</code> à la racine du site (ou un niveau au-dessus),
+                  puis vérifiez{' '}
                   <code className="font-mono bg-slate-950/70 px-1.5 py-0.5 rounded">
-                    npm run db:push
+                    /api/health
                   </code>
-                  .
+                  . Les tables sont créées automatiquement à la première requête.
                 </p>
                 {reason && (
                   <p className="mt-2.5 rounded-lg bg-slate-950/70 px-2.5 py-1.5 font-mono text-[11px] text-amber-300">
